@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Wed, 12 Aug 2026 20:29:47 +0900
+Subject: [PATCH 1/4] l4t: allow TZDRAM_SIZE_CFG to be overridden
+
+TZDRAM_SIZE_CFG only reaches 8MB when CARVEOUT_NVDEC_TSEC_ENABLE is set,
+and that flag is mutually exclusive with the SECFW carveout, which holds
+the SC7 firmware. Wanting a larger secure region for a full TOS should not
+cost suspend-to-RAM. Guard the derived value so the config header can set
+the size on its own.
+---
+ bootloader/l4t/l4t.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/bootloader/l4t/l4t.c b/bootloader/l4t/l4t.c
+index f4742965..96774880 100644
+--- a/bootloader/l4t/l4t.c
++++ b/bootloader/l4t/l4t.c
+@@ -52,11 +52,13 @@
+ #error "NVDEC and SECFW carveouts can't be used together!"
+ #endif
+ 
++#ifndef TZDRAM_SIZE_CFG
+ #if CARVEOUT_NVDEC_TSEC_ENABLE
+  #define TZDRAM_SIZE_CFG  SZ_8M
+ #else
+  #define TZDRAM_SIZE_CFG  SZ_1M
+ #endif
++#endif
+ 
+ // TZDRAM addresses and sizes.
+ #define TZDRAM_SIZE       TZDRAM_SIZE_CFG                  // Secure Element.

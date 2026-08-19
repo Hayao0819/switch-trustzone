@@ -1,0 +1,6 @@
+Both submodules are Trusted Firmware-A, BSD-3-Clause.
+  tf-a/upstream  https://github.com/ARM-software/arm-trusted-firmware
+  tf-a/fork      https://github.com/CTCaer/switch-l4t-atf
+
+The patches in tf-a/patches/, tf-a/pre-patches/, and tf-a/upstream-fixes/ modify
+that source and carry the same licence.

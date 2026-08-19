@@ -1,0 +1,98 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Fri, 14 Aug 2026 11:22:52 +0900
+Subject: [PATCH 3/4] ipl: allow a chainloaded build to use its own paths
+
+Two hekate payloads on one card share bootloader/ini and hekate_ipl.ini, so
+boot entries and settings meant for one show up in the other, and the second
+stage chainloads bootloader/update.bin straight back to the first. Let a build
+override the two paths and opt out of the self-update check.
+---
+ bootloader/config.h | 14 ++++++++++++++
+ bootloader/main.c   | 13 +++++++++----
+ 2 files changed, 23 insertions(+), 4 deletions(-)
+
+diff --git a/bootloader/config.h b/bootloader/config.h
+index c5792e97..23040642 100644
+--- a/bootloader/config.h
++++ b/bootloader/config.h
+@@ -17,6 +17,20 @@
+ #ifndef _CONFIG_H_
+ #define _CONFIG_H_
+ 
++/*
++ * Paths a chainloaded build can move, so two hekate payloads on one card can
++ * keep separate boot entries and settings.
++ */
++#ifndef HEKATE_INI_DIR
++#define HEKATE_INI_DIR    "bootloader/ini"
++#endif
++#ifndef HEKATE_IPL_INI
++#define HEKATE_IPL_INI    "bootloader/hekate_ipl.ini"
++#endif
++#ifndef HEKATE_SELF_UPDATE
++#define HEKATE_SELF_UPDATE 1
++#endif
++
+ #include <bdk.h>
+ 
+ #include "hos/hos.h"
+diff --git a/bootloader/main.c b/bootloader/main.c
+index c381a1c5..92787c3d 100644
+--- a/bootloader/main.c
++++ b/bootloader/main.c
+@@ -314,7 +314,7 @@ static void _launch_ini_list()
+ 		goto parse_failed;
+ 
+ 	// Check that ini files exist and parse them.
+-	if (ini_parse(&ini_list_sections, "bootloader/ini", true))
++	if (ini_parse(&ini_list_sections, HEKATE_INI_DIR, true))
+ 	{
+ 		EPRINTF("No .ini files in bootloader/ini!");
+ 		goto parse_failed;
+@@ -447,7 +447,7 @@ static void _launch_config()
+ 	emummc_load_cfg();
+ 
+ 	// Parse main configuration.
+-	ini_parse(&ini_sections, "bootloader/hekate_ipl.ini", false);
++	ini_parse(&ini_sections, HEKATE_IPL_INI, false);
+ 
+ 	// Build configuration menu.
+ 	ments = (ment_t *)malloc(sizeof(ment_t) * (max_entries + 6));
+@@ -702,6 +702,10 @@ static void _bootloader_corruption_protect()
+ 
+ static void _check_for_updated_bootloader()
+ {
++#if HEKATE_SELF_UPDATE == 0
++	/* A chainloaded build must not jump back to the payload that started it. */
++	return;
++#else
+ 	// Check if already chainloaded update and clear flag. Otherwise check for updates.
+ 	if (EMC(EMC_SCRATCH0) & EMC_HEKA_UPD)
+ 		EMC(EMC_SCRATCH0) &= ~EMC_HEKA_UPD;
+@@ -717,6 +721,7 @@ static void _check_for_updated_bootloader()
+ 			free(buf);
+ 		}
+ 	}
++#endif
+ }
+ 
+ static void _auto_launch()
+@@ -752,7 +757,7 @@ static void _auto_launch()
+ 	emummc_load_cfg();
+ 
+ 	// Parse hekate main configuration.
+-	if (ini_parse(&ini_sections, "bootloader/hekate_ipl.ini", false))
++	if (ini_parse(&ini_sections, HEKATE_IPL_INI, false))
+ 		goto out; // Can't load hekate_ipl.ini.
+ 
+ 	// Load configuration.
+@@ -839,7 +844,7 @@ static void _auto_launch()
+ 		boot_entry_id = 1;
+ 		bootlogoCustomEntry = NULL;
+ 
+-		if (ini_parse(&ini_list_sections, "bootloader/ini", true))
++		if (ini_parse(&ini_list_sections, HEKATE_INI_DIR, true))
+ 			goto skip_list;
+ 
+ 		LIST_FOREACH_ENTRY(ini_sec_t, ini_sec_list, &ini_list_sections, link)

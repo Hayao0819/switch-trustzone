@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Wed, 12 Aug 2026 20:27:25 +0900
+Subject: [PATCH 7/7] Tegra: allow the UART console to be skipped
+
+plat_enable_console() assumes a reachable UART. On boards where the pins
+are not brought out, the call is useless at best, and the uart_id handed
+over by the previous stage need not correspond to anything. Add
+TEGRA_SKIP_CONSOLE so a platform can leave it out.
+---
+ plat/nvidia/tegra/common/tegra_bl31_setup.c | 2 ++
+ plat/nvidia/tegra/soc/t210/platform_t210.mk | 3 +++
+ 2 files changed, 5 insertions(+)
+
+diff --git a/plat/nvidia/tegra/common/tegra_bl31_setup.c b/plat/nvidia/tegra/common/tegra_bl31_setup.c
+index 73a2859e7..33509eac8 100644
+--- a/plat/nvidia/tegra/common/tegra_bl31_setup.c
++++ b/plat/nvidia/tegra/common/tegra_bl31_setup.c
+@@ -194,7 +194,9 @@ void bl31_early_platform_setup2(u_register_t arg0, u_register_t arg1,
+ 	/*
+ 	 * Enable console for the platform
+ 	 */
++#if TEGRA_SKIP_CONSOLE != 1
+ 	plat_enable_console(plat_params->uart_id);
++#endif
+ 
+ 	/*
+ 	 * The previous bootloader passes the base address of the shared memory
+diff --git a/plat/nvidia/tegra/soc/t210/platform_t210.mk b/plat/nvidia/tegra/soc/t210/platform_t210.mk
+index 02875a225..3c6d059fa 100644
+--- a/plat/nvidia/tegra/soc/t210/platform_t210.mk
++++ b/plat/nvidia/tegra/soc/t210/platform_t210.mk
+@@ -14,6 +14,9 @@ $(eval $(call add_define,TZDRAM_SIZE))
+ TEGRA_BL32_APPENDED			?= 0
+ $(eval $(call add_define,TEGRA_BL32_APPENDED))
+ 
++TEGRA_SKIP_CONSOLE			?= 0
++$(eval $(call add_define,TEGRA_SKIP_CONSOLE))
++
+ ERRATA_TEGRA_INVALIDATE_BTB_AT_BOOT	:= 1
+ $(eval $(call add_define,ERRATA_TEGRA_INVALIDATE_BTB_AT_BOOT))
+ 

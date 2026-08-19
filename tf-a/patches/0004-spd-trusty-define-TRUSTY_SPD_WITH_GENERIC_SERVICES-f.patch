@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Wed, 12 Aug 2026 20:27:24 +0900
+Subject: [PATCH 4/7] spd: trusty: define TRUSTY_SPD_WITH_GENERIC_SERVICES for
+ the compiler
+
+trusty.mk tests TRUSTY_SPD_WITH_GENERIC_SERVICES to decide whether to build
+generic-arm64-smcall.c, but never passes it through add_define. Any #if on
+the macro in C therefore evaluates false even when the build sets it to 1,
+and the guarded code is silently compiled out.
+---
+ services/spd/trusty/trusty.mk | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/services/spd/trusty/trusty.mk b/services/spd/trusty/trusty.mk
+index 43b80bba7..8a61bcca9 100644
+--- a/services/spd/trusty/trusty.mk
++++ b/services/spd/trusty/trusty.mk
+@@ -9,6 +9,9 @@ SPD_INCLUDES		:=
+ SPD_SOURCES		:=	services/spd/trusty/trusty.c		\
+ 				services/spd/trusty/trusty_helpers.S
+ 
++TRUSTY_SPD_WITH_GENERIC_SERVICES	?=	0
++$(eval $(call add_define,TRUSTY_SPD_WITH_GENERIC_SERVICES))
++
+ ifeq (${TRUSTY_SPD_WITH_GENERIC_SERVICES},1)
+ SPD_SOURCES		+=	services/spd/trusty/generic-arm64-smcall.c
+ endif

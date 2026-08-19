@@ -1,0 +1,12 @@
+build/out/
+trusty/tree/
+demo/*.ko
+demo/tzmem
+demo/lk.bin
+demo/.*.cmd
+demo/*.o
+demo/*.mod*
+demo/Module.symvers
+demo/modules.order
+result
+result-*

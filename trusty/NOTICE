@@ -1,0 +1,6 @@
+Trusty is an AOSP project, Apache-2.0.
+  https://android.googlesource.com/trusty/manifest
+
+Nothing in this directory modifies Trusty. switch-tz-nano.mk is a build
+configuration covered by the top-level LICENSE; switch-tz.xml is a generated
+snapshot of upstream revisions.

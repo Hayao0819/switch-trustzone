@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Wed, 12 Aug 2026 20:29:47 +0900
+Subject: [PATCH 2/4] l4t: use an 8MB TZDRAM
+
+Sized for Google Trusty built from the generic-arm64 project with no
+trusted applications: a 308KB image that needs roughly 460KB more at
+runtime for page tables, heap and four CPU stacks.
+---
+ bootloader/l4t/l4t_config.inl | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/bootloader/l4t/l4t_config.inl b/bootloader/l4t/l4t_config.inl
+index 0810f130..e5f33eb6 100644
+--- a/bootloader/l4t/l4t_config.inl
++++ b/bootloader/l4t/l4t_config.inl
+@@ -34,3 +34,14 @@
+  * On 4GB+ systems, it's normally placed at BANK1_TOP - SIZE;
+  */
+ #define CARVEOUT_GPUWPR_SIZE_CFG (SZ_8M + SZ_4M + SZ_1M) // Mandatory when CARVEOUT_NVDEC_TSEC_ENABLE is 1.
++
++/*
++ * TZDRAM size, independent of the NVDEC/TSEC carveouts.
++ *
++ * 1MB leaves 768KB for a BL32 once BL31_SIZE is taken out, which is not enough
++ * for Trusty to allocate its page tables. Raising this only moves
++ * GEN_CARVEOUT_TOP and everything below it down; SECFW keeps
++ * MC_SECURITY_CARVEOUT1 so SC7 is unaffected, and U-Boot recomputes the usable
++ * DRAM top from the MC registers.
++ */
++#define TZDRAM_SIZE_CFG SZ_8M

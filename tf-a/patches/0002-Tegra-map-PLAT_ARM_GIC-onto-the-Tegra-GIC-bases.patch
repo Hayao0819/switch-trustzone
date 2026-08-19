@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Wed, 12 Aug 2026 20:27:24 +0900
+Subject: [PATCH 2/7] Tegra: map PLAT_ARM_GIC* onto the Tegra GIC bases
+
+services/spd/trusty/generic-arm64-smcall.c answers SMC_FC_GET_REG_BASE out
+of PLAT_ARM_GICD_BASE and PLAT_ARM_GICC_BASE, which no Tegra platform
+defines. Fall back to the TEGRA_GIC* names when a platform has not defined
+the Arm ones itself, so the Trusty SPD builds and reports real addresses.
+---
+ plat/nvidia/tegra/include/platform_def.h | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/plat/nvidia/tegra/include/platform_def.h b/plat/nvidia/tegra/include/platform_def.h
+index 84b3297e0..122ed94cd 100644
+--- a/plat/nvidia/tegra/include/platform_def.h
++++ b/plat/nvidia/tegra/include/platform_def.h
+@@ -13,6 +13,12 @@
+ 
+ #include <tegra_def.h>
+ 
++/* Trusty's generic-arm64 services look the GIC bases up under these names. */
++#if defined(TEGRA_GICD_BASE) && !defined(PLAT_ARM_GICD_BASE)
++#define PLAT_ARM_GICD_BASE	TEGRA_GICD_BASE
++#define PLAT_ARM_GICC_BASE	TEGRA_GICC_BASE
++#endif
++
+ /*******************************************************************************
+  * Check and error if SEPARATE_CODE_AND_RODATA is not set to 1
+  ******************************************************************************/

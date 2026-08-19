@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Wed, 12 Aug 2026 20:27:24 +0900
+Subject: [PATCH 3/7] Tegra: allow TZDRAM_SIZE to be set from the build
+
+TZDRAM_SIZE is fixed at 4MB in platform_def.h and TZDRAM_BASE is assigned
+with := in platform_t210.mk, so neither can be changed without editing the
+tree. A previous-stage bootloader that programs a different aperture then
+disagrees with BL31 about where secure memory ends.
+
+Guard the default with #ifndef, relax the makefile assignments to ?=, and
+add_define TZDRAM_SIZE so a build-time value reaches the compiler.
+---
+ plat/nvidia/tegra/include/platform_def.h    | 2 ++
+ plat/nvidia/tegra/soc/t210/platform_t210.mk | 5 ++++-
+ 2 files changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/plat/nvidia/tegra/include/platform_def.h b/plat/nvidia/tegra/include/platform_def.h
+index 122ed94cd..7a74809d4 100644
+--- a/plat/nvidia/tegra/include/platform_def.h
++++ b/plat/nvidia/tegra/include/platform_def.h
+@@ -66,7 +66,9 @@
+  * Platform memory map related constants
+  ******************************************************************************/
+ /* Size of trusted dram */
++#ifndef TZDRAM_SIZE
+ #define TZDRAM_SIZE			U(0x00400000)
++#endif
+ #define TZDRAM_END			(TZDRAM_BASE + TZDRAM_SIZE)
+ 
+ /*******************************************************************************
+diff --git a/plat/nvidia/tegra/soc/t210/platform_t210.mk b/plat/nvidia/tegra/soc/t210/platform_t210.mk
+index 724cfc3c0..c46c0c453 100644
+--- a/plat/nvidia/tegra/soc/t210/platform_t210.mk
++++ b/plat/nvidia/tegra/soc/t210/platform_t210.mk
+@@ -5,9 +5,12 @@
+ # SPDX-License-Identifier: BSD-3-Clause
+ #
+ 
+-TZDRAM_BASE				:= 0xFF800000
++TZDRAM_BASE				?= 0xFF800000
+ $(eval $(call add_define,TZDRAM_BASE))
+ 
++TZDRAM_SIZE				?= 0x00400000
++$(eval $(call add_define,TZDRAM_SIZE))
++
+ ERRATA_TEGRA_INVALIDATE_BTB_AT_BOOT	:= 1
+ $(eval $(call add_define,ERRATA_TEGRA_INVALIDATE_BTB_AT_BOOT))
+ 

@@ -1,0 +1,6 @@
+{
+  // Paragraphs are not wrapped, and tables cannot be wrapped.
+  "MD013": false,
+  // Repeated headings are fine when they sit under different parents.
+  "MD024": { "siblings_only": true }
+}

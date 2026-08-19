@@ -1,0 +1,15 @@
+{
+  "Exclude": [
+    "^\\.git/",
+    "/upstream/",
+    "/fork/",
+    "\\.patch$",
+    "^trusty/switch-tz\\.xml$",
+    "^build/out/"
+  ],
+  "Disable": {
+    "Indentation": true,
+    "IndentSize": true,
+    "MaxLineLength": true
+  }
+}

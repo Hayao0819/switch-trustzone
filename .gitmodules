@@ -1,0 +1,13 @@
+[submodule "hekate/upstream"]
+	path = hekate/upstream
+	url = https://github.com/CTCaer/hekate.git
+	ignore = all
+[submodule "tf-a/fork"]
+	path = tf-a/fork
+	url = https://github.com/CTCaer/switch-l4t-atf.git
+	branch = switch-v5-atf2.6
+	ignore = all
+[submodule "tf-a/upstream"]
+	path = tf-a/upstream
+	url = https://github.com/ARM-software/arm-trusted-firmware.git
+	ignore = all

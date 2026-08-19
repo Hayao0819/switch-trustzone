@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <remote name="aosp" fetch=".." review="https://android-review.googlesource.com/"/>
+
+  <default remote="aosp" revision="main" sync-j="4"/>
+
+  <project name="kernel/common" path="external/linux" revision="42b03373f376dc87116cb7e25ccd459b5d60a387" upstream="android16-6.12" dest-branch="android16-6.12" groups="trusty"/>
+  <project name="kernel/common-modules/trusty" path="linux/common-modules/trusty" revision="29fe01e19eac4c78c9dc12b27cb091950510fac3" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="kernel/common-modules/virtual-device" path="linux/common-modules/virtual-device" revision="280d26debdf27511d99a1faa437c44cbf1b4f226" upstream="android16-6.12" dest-branch="android16-6.12" groups="trusty"/>
+  <project name="kernel/prebuilts/build-tools" path="prebuilts/kernel-build-tools" revision="010d8a83d84ced4beef7779453766350db8c08cd" upstream="main" dest-branch="main" groups="trusty" clone-depth="1"/>
+  <project name="platform/build/bazel" path="build/bazel" revision="6232e90c629557ac5639a3adf1fe879f67425d0d" upstream="main" dest-branch="main" groups="trusty" clone-depth="1">
+    <linkfile src="bazel.BUILD" dest="BUILD"/>
+  </project>
+  <project name="platform/development" path="development" revision="88f7870b2c652922dc2afb01c076737e8bc50130" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/bazel-skylib" path="external/bazel-skylib" revision="8dc2399ac318aaa8318e5041de9c66945539f09b" upstream="main" dest-branch="main" groups="trusty" clone-depth="1"/>
+  <project name="platform/external/boringssl" path="external/boringssl" revision="ff82e866658b678df9ae4aac825828ce45b50209" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/dtc" path="external/dtc" revision="2ec107c70426fb90c1ed0ac14877c4322e8ee12f" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/fmtlib" path="external/fmtlib" revision="97ceae9d27415d6444f3e24f491da8ed6902ecfa" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/freetype" path="external/freetype" revision="ba86f9bbb8901de353e0d07814974cf3044c1cab" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/googletest" path="external/googletest" revision="cbeab5d01811d23ea488efc07f2c31f7c53024e2" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/hafnium" path="external/hafnium" revision="9a9897a78bfe7f3a526cf3e3b9b0dbbfd20cf0b1" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/libcppbor" path="external/libcppbor" revision="b1b998be4ec447f3086e7fd6a7f78eaec66a1c45" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/libcxx" path="external/libcxx" revision="9d80cf78ae33e4abd71d70f6a35e1eb79915717b" upstream="main-trusty" dest-branch="main-trusty" groups="trusty"/>
+  <project name="platform/external/libcxxabi" path="external/libcxxabi" revision="65715172d940193fee91631e19adb138bce340c6" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/nanopb-c" path="external/nanopb-c" revision="0b6804fd624d8e860f888227313de86fdbfef035" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/open-dice" path="external/open-dice" revision="43cb6f505fccefeed27209bf62a8068afa28e153" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/protobuf" path="external/protobuf" revision="c8206780937dba60e53ce2fef7cc57c50439c30b" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/python/jinja" path="external/python/jinja" revision="6cb313aa8fd36b9c650f0ea95d56a8da29d8e240" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/python/markupsafe" path="external/python/markupsafe" revision="eda387a01ffc563c29997d3021330e0d5586194c" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/python/six" path="external/python/six" revision="c5e2b601d1d19b0f9f9efa3622d0ab901704432a" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/rust/android-crates-io" path="external/rust/android-crates-io" revision="5a35dba892863c34b659e63bef90f6fabf342edb" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/rust/crates/openssl" path="external/rust/crates/openssl" revision="619c6649d96cf8c7e1551f5a65d707f052c86ea2" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/external/scudo" path="external/scudo" revision="235f41ff21e819e7c66adb64f343b6d57f5ac9f5" upstream="main-trusty" dest-branch="main-trusty" groups="trusty"/>
+  <project name="platform/frameworks/base" path="frameworks/base" revision="1cdfff555f4a21f71ccc978290e2e212e2f8b168" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/frameworks/hardware/interfaces" path="frameworks/hardware/interfaces" revision="685becaf1ebbfe60f2717353b624f6cd27061f64" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/frameworks/native" path="frameworks/native" revision="4f463a6b1de9198963dc6aff74154a504ba3f8f6" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/hardware/interfaces" path="hardware/interfaces" revision="1a56e38edc2f2f6189ef405ee1edce554e15cbc0" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/hardware/libhardware" path="hardware/libhardware" revision="7e08958a6cbe2b02c9d80a66fba68fd8a864d73d" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/packages/modules/Virtualization" path="packages/modules/Virtualization" revision="175a51b30123fa6b02b541f1969665708f7ec2c3" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/prebuilts/android-emulator" path="prebuilts/android-emulator" revision="bbe98768a47ce9166f768e791768ae5f066c04df" upstream="main" dest-branch="main" groups="trusty" clone-depth="1"/>
+  <project name="platform/prebuilts/bazel/linux-x86_64" path="prebuilts/bazel/linux-x86_64" revision="5c92123af5646d469fc53ef61994f5bca0306f66" upstream="main" dest-branch="main" groups="trusty" clone-depth="1"/>
+  <project name="platform/prebuilts/build-tools" path="prebuilts/build-tools" revision="07d9f1ce91469a888dd091aac1589f7e2b2f8d90" upstream="main" dest-branch="main" groups="trusty" clone-depth="1"/>
+  <project name="platform/prebuilts/clang-tools" path="prebuilts/clang-tools" revision="2e77dab4d331387ed8036a3b2ae9fa48ca2f74a4" upstream="main" dest-branch="main" groups="trusty" clone-depth="1"/>
+  <project name="platform/prebuilts/clang/host/linux-x86" path="prebuilts/clang/host/linux-x86" revision="2fa77dca376be7be1e51b89fb2e23c792cd6286b" groups="trusty" clone-depth="1"/>
+  <project name="platform/prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8" path="prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8" revision="c11702cc105d1eddfabf15f9da1b48d74815e875" upstream="main" dest-branch="main" groups="trusty" clone-depth="1"/>
+  <project name="platform/prebuilts/libprotobuf/linux" path="prebuilts/libprotobuf" revision="fbc6810e0ea7322e5ed7c80662ddc4aad97fe60d" upstream="trusty" dest-branch="trusty" groups="trusty" clone-depth="1"/>
+  <project name="platform/prebuilts/misc" path="prebuilts/misc" revision="5b5dcfe62c9ce49c575197de4a39ed807d4ab783" upstream="main" dest-branch="main" groups="trusty" clone-depth="1"/>
+  <project name="platform/prebuilts/rust" path="prebuilts/rust" revision="b9c747ff3d3c30c2014b6f94f8599415010ac37f" upstream="main" dest-branch="main" groups="trusty" clone-depth="1"/>
+  <project name="platform/system/authgraph" path="system/authgraph" revision="b92416eb11e61f5e590d25cba398aabe84e30970" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/system/core" path="system/core" revision="a3b721a32242006b59cb12bd62c9133632af3a2d" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/system/gatekeeper" path="system/gatekeeper" revision="502ab3340986d99fe6b44be724de77beac65420a" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/system/iot/attestation" path="system/iot/attestation" revision="fc6768d1d99da7a504fdbd95c890cb37f93ba044" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/system/keymaster" path="system/keymaster" revision="cabf20e824b15ea48a95f770ada21777c1e32d8e" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/system/keymint" path="system/keymint" revision="fda4e68d32f8dfc103e0283b4bfc41503ecfb19f" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/system/libbase" path="system/libbase" revision="6d19b5c690fa4220c10e42c2326150bbd4d4b7bb" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/system/secretkeeper" path="system/secretkeeper" revision="461b34730514684b1b41fb6cec7062d28bf738a3" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/system/see/authmgr" path="system/see/authmgr" revision="b6b83c259b5452bf36de4ad7c6040779e319ef14" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/system/teeui" path="system/teeui" revision="808f97cac0f1a3ad853bab1038c3ef59890fffe4" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/system/tools/aidl" path="system/tools/aidl" revision="a73091e714248afbf28a6d2ec3226d756288cc75" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="platform/tools/repohooks" path="tools/repohooks" revision="cf560776c149c25bc473f2864d2a92a3255e7e70" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/app/authmgr" path="trusty/user/app/authmgr" revision="1526a159090db37810a6524ca5c4f32e99fb0eec" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/app/avb" path="trusty/user/app/avb" revision="c0c6bdc94ff55dbd91ebf867cf309fb0d6e8ee9c" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/app/cast-auth" path="trusty/user/app/cast-auth" revision="fc2ec637b6de9ee64a5b99696d39de013f0d2b50" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/app/confirmationui" path="trusty/user/app/confirmationui" revision="ff29a3a01fb0d0ea1e4eea76ab58a0168c54c45d" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/app/gatekeeper" path="trusty/user/app/gatekeeper" revision="357b51e625a1c4fe024fadb2024aec2fefeb208f" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/app/keymaster" path="trusty/user/app/keymaster" revision="21232396125c630f27e94fb9362d254a05195ae3" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/app/keymint" path="trusty/user/app/keymint" revision="e38d4b1bd6421b07faa70e558292d6bf6a329e74" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/app/sample" path="trusty/user/app/sample" revision="ccb5385bc1a83113476396445df942bbedd2fc19" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/app/secretkeeper" path="trusty/user/app/secretkeeper" revision="3967e197c161df9bf46f0ab1886083187748cb31" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/app/storage" path="trusty/user/app/storage" revision="39d4ea762f9703ed24ebc21b19729c506778d90d" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/device/arm/generic-arm64" revision="fd7693f1480779d5f92f5c2e9b6fac075a462437" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/device/arm/vexpress-a15" revision="303ea92e4d6e24dc9225029a0e5130c2eeaf4f9a" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/device/common" revision="fc247e4ad87e7d744bef3345b3804bcaaecd6bb4" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/device/desktop" revision="12a282d01f003766fe29da6283dd163caa7dc50f" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/device/nxp/imx7d" revision="b22c680157cb8b0bc688b19609144ebc0fe55a19" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/device/x86/generic-x86_64" revision="e88bccac234023285ca77fb6ebed60b83835c901" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/external/headers" path="external/headers" revision="adbfb1d942a19974bb5418cd12147eccb5d51138" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/external/musl" path="external/trusty/musl" revision="8b54f6c329d44a50530668acd5d75519a80bd09c" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/external/trusted-firmware-a" path="external/arm-trusted-firmware" revision="af2d19870cfcc83a729b206902883afcb4314542" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/external/trusty" path="external/trusty/bootloader" revision="1e6a726619007107159b0ab5b98fa93ab1de6b2e" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/host/common" revision="62c3bdffd31cb4ad4e3b13caf74a2534bb444aeb" upstream="main" dest-branch="main" groups="trusty">
+    <linkfile src="bazel/WORKSPACE.bazel" dest="WORKSPACE.bazel"/>
+    <linkfile src="bazel/bazelrc" dest=".bazelrc"/>
+  </project>
+  <project name="trusty/interfaces" revision="1c4fd8de9f771ad8f5c55ee42c1789f34e34e849" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/lib" path="trusty/user/base" revision="f592a4e96a85b1912537df3674524a897bd29a64" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/lk/common" path="external/lk" revision="3a18735a3ec63356772c774323b673fe3d698368" upstream="main" dest-branch="main" groups="trusty">
+    <copyfile src="makefile" dest="makefile"/>
+  </project>
+  <project name="trusty/lk/nxp" path="trusty/hardware/nxp" revision="b7edfedaf3b4660d1d1b57087424bb56e5f59bde" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/lk/trusty" path="trusty/kernel" revision="a1bb76cca18d6297a2732058999d55ec6ac0ca96" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/prebuilts/aosp" revision="4bc11d3844ccf5bc20c8133bbc8ca8515724a41f" upstream="main" dest-branch="main" groups="trusty" clone-depth="1"/>
+  <project name="trusty/user/desktop" revision="e17f8fb33462dd4b480befbb4f8b4e2e8cff48fb" upstream="main" dest-branch="main" groups="trusty"/>
+  <project name="trusty/vendor/google/aosp" revision="eba9454d0f79f85e880f3476b973d5f0ac52c964" upstream="main" dest-branch="main" groups="trusty">
+    <copyfile src="lk_inc.mk" dest="lk_inc.mk"/>
+  </project>
+</manifest>
