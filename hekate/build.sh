@@ -8,24 +8,49 @@ set -eEuo pipefail
 # shellcheck source=build/env.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../build/env.sh"
 
-ensure_patches() {
-	if ! grep -q '^#define TZDRAM_SIZE_CFG SZ_8M' \
-		"$PROJECT_ROOT/hekate/upstream/bootloader/l4t/l4t_config.inl" 2>/dev/null ||
-		! grep -q '^#define HEKATE_INI_DIR[[:space:]]*"bootloader/ini-tz"' \
-			"$PROJECT_ROOT/hekate/upstream/bootloader/config.h" 2>/dev/null; then
-		"$PROJECT_ROOT/build/apply-patches.sh" hekate
-	fi
+usage() {
+	cat <<-EOF
+		Usage: ${0##*/} [-c PREFIX] [-o DIR]
+		Build the second-stage hekate payload.
+
+		  -c PREFIX  arm-none-eabi cross compiler prefix (default: $HEKATE_CROSS_COMPILE)
+		  -o DIR     output directory (default: $OUTPUT_DIR)
+		  -h         show this help
+	EOF
 }
 
-[ -x "$DEVKITARM/bin/arm-none-eabi-gcc" ] || die "devkitARM not found at $DEVKITARM"
+parse_args() {
+	local _opt
+	while getopts ':c:o:h' _opt; do
+		case $_opt in
+		c) HEKATE_CROSS_COMPILE=$(absolute_prefix "$OPTARG") ;;
+		o) OUTPUT_DIR=$(absolute_path "$OPTARG") ;;
+		h)
+			usage
+			exit 0
+			;;
+		:) usage_error "option -$OPTARG needs an argument" ;;
+		*) usage_error "unknown option -$OPTARG" ;;
+		esac
+	done
+	shift $((OPTIND - 1))
+	(($# == 0)) || usage_error "unexpected argument: $1"
+}
 
-ensure_patches
-cd "$PROJECT_ROOT/hekate/upstream"
+main() {
+	parse_args "$@"
+	command -v "${HEKATE_CROSS_COMPILE}gcc" >/dev/null || die "${HEKATE_CROSS_COMPILE}gcc not found"
 
-export DEVKITARM
-export PATH="$DEVKITARM/bin:$PATH"
-make -j"$(nproc)"
+	ensure_patches hekate
+	cd "$PROJECT_ROOT/hekate/upstream"
 
-mkdir -p "$OUTPUT_DIR"
-cp output/hekate.bin "$OUTPUT_DIR/hekate.bin"
-echo "$OUTPUT_DIR/hekate.bin  $(stat -c %s "$OUTPUT_DIR/hekate.bin") bytes"
+	# The makefiles only track flags, so objects from another toolchain would be reused.
+	make PREFIX="$HEKATE_CROSS_COMPILE" clean >/dev/null
+	make PREFIX="$HEKATE_CROSS_COMPILE" -j"$(nproc)"
+
+	mkdir -p "$OUTPUT_DIR"
+	cp output/hekate.bin "$OUTPUT_DIR/hekate.bin"
+	echo "$OUTPUT_DIR/hekate.bin  $(stat -c %s "$OUTPUT_DIR/hekate.bin") bytes"
+}
+
+main "$@"

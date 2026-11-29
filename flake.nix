@@ -10,9 +10,14 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Same commit as the tf-a/fork submodule; build/lint.sh checks for drift.
+    # Same commits as the tf-a/fork and hekate/upstream submodules; build/lint.sh checks for drift.
     tf-a-src = {
       url = "github:CTCaer/switch-l4t-atf/ed2ef6bed942d06634ff2d065738542ea506c138";
+      flake = false;
+    };
+
+    hekate-src = {
+      url = "github:CTCaer/hekate/9593272c54f8dc127a5a25f91e1ac90e1be6205d";
       flake = false;
     };
 
@@ -30,6 +35,7 @@
       flake-utils,
       treefmt-nix,
       tf-a-src,
+      hekate-src,
       lk,
     }:
     flake-utils.lib.eachDefaultSystem (
@@ -118,6 +124,35 @@
           };
         };
 
+        hekate = pkgs.stdenv.mkDerivation {
+          pname = "switch-hekate";
+          version = "6.5.5";
+          src = hekate-src;
+          patches = patchesIn ./hekate/patches;
+
+          nativeBuildInputs = [
+            pkgs.gcc-arm-embedded
+            pkgs.gnumake
+            pkgs.which
+          ];
+
+          dontConfigure = true;
+          enableParallelBuilding = true;
+          hardeningDisable = [ "all" ];
+          dontFixup = true;
+
+          installPhase = ''
+            mkdir -p $out
+            cp output/hekate.bin $out/
+          '';
+
+          meta = {
+            description = "Second-stage hekate payload with an 8 MiB TZDRAM";
+            license = lib.licenses.gpl2Only;
+            platforms = lib.platforms.linux;
+          };
+        };
+
         image = pkgs.runCommand "switch-bl31-trusty.bin" { } ''
           if [ ! -f ${lk}/lk.bin ]; then
             echo "the lk input does not contain lk.bin" >&2
@@ -148,7 +183,7 @@
       in
       {
         packages = {
-          inherit bl31 image;
+          inherit bl31 image hekate;
           default = bl31;
         };
 
@@ -156,6 +191,7 @@
           packages = codeTools ++ [
             treefmtEval.config.build.wrapper
             pkgs.pkgsCross.aarch64-multiplatform.buildPackages.gcc
+            pkgs.gcc-arm-embedded
             pkgs.gnumake
             pkgs.git
             pkgs.gitRepo # `repo`, for trusty/sync.sh

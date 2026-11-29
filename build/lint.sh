@@ -83,6 +83,7 @@ run_check editorconfig editorconfig-checker
 if ((RUN_GIT_CHECKS)); then
 	echo "== flake inputs vs submodule pins"
 	check_flake_pin tf-a/fork tf-a-src
+	check_flake_pin hekate/upstream hekate-src
 fi
 
 if ((LINT_FAILED)); then

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: hayao <shun819.mail@gmail.com>
 Date: Fri, 14 Aug 2026 11:24:20 +0900
-Subject: [PATCH 4/4] ipl: keep the chainloaded build's entries separate
+Subject: [PATCH] ipl: keep the chainloaded build's entries separate
 
 Reads bootloader/ini-tz and hekate_ipl-tz.ini instead of the stock paths, and
 skips the update.bin check that would otherwise chainload back to the stock

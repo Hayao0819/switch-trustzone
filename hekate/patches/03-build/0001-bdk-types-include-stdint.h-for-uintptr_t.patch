@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Fri, 27 Nov 2026 15:14:20 +0900
+Subject: [PATCH] bdk: types: include stdint.h for uintptr_t
+
+ianos.h and other bdk headers use uintptr_t through utils/types.h, which
+only includes assert.h. The newlib in the Arm GNU Toolchain does not pull
+stdint.h in from there, so those files fail to compile with it.
+---
+ bdk/utils/types.h | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/bdk/utils/types.h b/bdk/utils/types.h
+index 563d070d..8d9f326a 100644
+--- a/bdk/utils/types.h
++++ b/bdk/utils/types.h
+@@ -19,6 +19,7 @@
+ #define _TYPES_H_
+ 
+ #include <assert.h>
++#include <stdint.h>
+ 
+ /* Types */
+ typedef signed char s8;

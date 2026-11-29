@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: hayao <shun819.mail@gmail.com>
 Date: Fri, 14 Aug 2026 11:22:52 +0900
-Subject: [PATCH 3/4] ipl: allow a chainloaded build to use its own paths
+Subject: [PATCH] ipl: let a chainloaded build use its own paths
 
 Two hekate payloads on one card share bootloader/ini and hekate_ipl.ini, so
 boot entries and settings meant for one show up in the other, and the second
@@ -38,7 +38,7 @@ index c5792e97..23040642 100644
  
  #include "hos/hos.h"
 diff --git a/bootloader/main.c b/bootloader/main.c
-index c381a1c5..92787c3d 100644
+index 937b2969..da3bb83f 100644
 --- a/bootloader/main.c
 +++ b/bootloader/main.c
 @@ -314,7 +314,7 @@ static void _launch_ini_list()

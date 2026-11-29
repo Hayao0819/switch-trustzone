@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: hayao <shun819.mail@gmail.com>
 Date: Wed, 12 Aug 2026 20:29:47 +0900
-Subject: [PATCH 1/4] l4t: allow TZDRAM_SIZE_CFG to be overridden
+Subject: [PATCH] l4t: allow TZDRAM_SIZE_CFG to be overridden
 
 TZDRAM_SIZE_CFG only reaches 8MB when CARVEOUT_NVDEC_TSEC_ENABLE is set,
 and that flag is mutually exclusive with the SECFW carveout, which holds

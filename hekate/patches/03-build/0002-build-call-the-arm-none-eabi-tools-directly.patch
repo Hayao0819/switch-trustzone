@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Fri, 27 Nov 2026 15:19:12 +0900
+Subject: [PATCH] build: call the arm-none-eabi tools directly
+
+The makefiles include base_rules from an external SDK only to pick the
+compiler, objcopy and strip, and refuse to run unless that SDK is
+installed. Define the three tools here instead, with PREFIX left
+overridable, so any arm-none-eabi toolchain on PATH builds the payload.
+---
+ Makefile                               | 9 ++++-----
+ loader/Makefile                        | 9 ++++-----
+ modules/hekate_libsys_lp0/Makefile     | 9 ++++-----
+ modules/hekate_libsys_minerva/Makefile | 9 ++++-----
+ modules/simple_sample/Makefile         | 9 ++++-----
+ nyx/Makefile                           | 9 ++++-----
+ 6 files changed, 24 insertions(+), 30 deletions(-)
+
+diff --git a/Makefile b/Makefile
+index cdd3d9b5..bb551dc8 100755
+--- a/Makefile
++++ b/Makefile
+@@ -1,8 +1,7 @@
+-ifeq ($(strip $(DEVKITARM)),)
+-$(error "Please set DEVKITARM in your environment. export DEVKITARM=<path to>devkitARM")
+-endif
+-
+-include $(DEVKITARM)/base_rules
++PREFIX ?= arm-none-eabi-
++CC := $(PREFIX)gcc
++OBJCOPY := $(PREFIX)objcopy
++STRIP := $(PREFIX)strip
+ 
+ ################################################################################
+ 
+diff --git a/loader/Makefile b/loader/Makefile
+index b88ad38e..1a7e7b0e 100644
+--- a/loader/Makefile
++++ b/loader/Makefile
+@@ -1,8 +1,7 @@
+-ifeq ($(strip $(DEVKITARM)),)
+-$(error "Please set DEVKITARM in your environment. export DEVKITARM=<path to>devkitARM")
+-endif
+-
+-include $(DEVKITARM)/base_rules
++PREFIX ?= arm-none-eabi-
++CC := $(PREFIX)gcc
++OBJCOPY := $(PREFIX)objcopy
++STRIP := $(PREFIX)strip
+ 
+ ################################################################################
+ 
+diff --git a/modules/hekate_libsys_lp0/Makefile b/modules/hekate_libsys_lp0/Makefile
+index 68a0746b..77b7418a 100644
+--- a/modules/hekate_libsys_lp0/Makefile
++++ b/modules/hekate_libsys_lp0/Makefile
+@@ -1,8 +1,7 @@
+-ifeq ($(strip $(DEVKITARM)),)
+-$(error "Please set DEVKITARM in your environment. export DEVKITARM=<path to>devkitARM")
+-endif
+-
+-include $(DEVKITARM)/base_rules
++PREFIX ?= arm-none-eabi-
++CC := $(PREFIX)gcc
++OBJCOPY := $(PREFIX)objcopy
++STRIP := $(PREFIX)strip
+ 
+ TARGET := libsys_lp0
+ BUILDDIR := ../../build/$(TARGET)
+diff --git a/modules/hekate_libsys_minerva/Makefile b/modules/hekate_libsys_minerva/Makefile
+index e50bc364..97596384 100644
+--- a/modules/hekate_libsys_minerva/Makefile
++++ b/modules/hekate_libsys_minerva/Makefile
+@@ -1,8 +1,7 @@
+-ifeq ($(strip $(DEVKITARM)),)
+-$(error "Please set DEVKITARM in your environment. export DEVKITARM=<path to>devkitARM")
+-endif
+-
+-include $(DEVKITARM)/base_rules
++PREFIX ?= arm-none-eabi-
++CC := $(PREFIX)gcc
++OBJCOPY := $(PREFIX)objcopy
++STRIP := $(PREFIX)strip
+ 
+ TARGET := libsys_minerva
+ BUILDDIR := ../../build/$(TARGET)
+diff --git a/modules/simple_sample/Makefile b/modules/simple_sample/Makefile
+index 75ea4698..4a8c3670 100644
+--- a/modules/simple_sample/Makefile
++++ b/modules/simple_sample/Makefile
+@@ -1,8 +1,7 @@
+-ifeq ($(strip $(DEVKITARM)),)
+-$(error "Please set DEVKITARM in your environment. export DEVKITARM=<path to>devkitARM")
+-endif
+-
+-include $(DEVKITARM)/base_rules
++PREFIX ?= arm-none-eabi-
++CC := $(PREFIX)gcc
++OBJCOPY := $(PREFIX)objcopy
++STRIP := $(PREFIX)strip
+ 
+ TARGET := module_sample
+ BUILDDIR := ../../build/$(TARGET)
+diff --git a/nyx/Makefile b/nyx/Makefile
+index e7b3fa9b..5f4eca4d 100644
+--- a/nyx/Makefile
++++ b/nyx/Makefile
+@@ -1,8 +1,7 @@
+-ifeq ($(strip $(DEVKITARM)),)
+-$(error "Please set DEVKITARM in your environment. export DEVKITARM=<path to>devkitARM")
+-endif
+-
+-include $(DEVKITARM)/base_rules
++PREFIX ?= arm-none-eabi-
++CC := $(PREFIX)gcc
++OBJCOPY := $(PREFIX)objcopy
++STRIP := $(PREFIX)strip
+ 
+ ################################################################################
+ 

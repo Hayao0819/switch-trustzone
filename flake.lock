@@ -18,6 +18,23 @@
         "type": "github"
       }
     },
+    "hekate-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1794417807,
+        "narHash": "sha256-VVNqxo+M4as5JZDGOyXLIzKqFdOsxrOt5Rtqdp9hEkE=",
+        "owner": "CTCaer",
+        "repo": "hekate",
+        "rev": "9593272c54f8dc127a5a25f91e1ac90e1be6205d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "CTCaer",
+        "repo": "hekate",
+        "rev": "9593272c54f8dc127a5a25f91e1ac90e1be6205d",
+        "type": "github"
+      }
+    },
     "lk": {
       "flake": false,
       "locked": {
@@ -49,6 +66,7 @@
     "root": {
       "inputs": {
         "flake-utils": "flake-utils",
+        "hekate-src": "hekate-src",
         "lk": "lk",
         "nixpkgs": "nixpkgs",
         "tf-a-src": "tf-a-src",

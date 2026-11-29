@@ -1,17 +1,19 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: hayao <shun819.mail@gmail.com>
 Date: Wed, 12 Aug 2026 20:29:47 +0900
-Subject: [PATCH 2/4] l4t: use an 8MB TZDRAM
+Subject: [PATCH] l4t: use an 8MB TZDRAM
 
 Sized for Google Trusty built from the generic-arm64 project with no
 trusted applications: a 308KB image that needs roughly 460KB more at
-runtime for page tables, heap and four CPU stacks.
+runtime for page tables, heap and four CPU stacks. OP-TEE OS also fits,
+with 2MB for its core and the rest of the BL32 region for trusted
+applications.
 ---
  bootloader/l4t/l4t_config.inl | 11 +++++++++++
  1 file changed, 11 insertions(+)
 
 diff --git a/bootloader/l4t/l4t_config.inl b/bootloader/l4t/l4t_config.inl
-index 0810f130..e5f33eb6 100644
+index 0810f130..b189c398 100644
 --- a/bootloader/l4t/l4t_config.inl
 +++ b/bootloader/l4t/l4t_config.inl
 @@ -34,3 +34,14 @@
@@ -22,9 +24,9 @@ index 0810f130..e5f33eb6 100644
 +/*
 + * TZDRAM size, independent of the NVDEC/TSEC carveouts.
 + *
-+ * 1MB leaves 768KB for a BL32 once BL31_SIZE is taken out, which is not enough
-+ * for Trusty to allocate its page tables. Raising this only moves
-+ * GEN_CARVEOUT_TOP and everything below it down; SECFW keeps
++ * 1MB leaves 768KB for a BL32 once BL31_SIZE is taken out, too little for
++ * Trusty's page tables or for OP-TEE's core and TA memory. Raising this only
++ * moves GEN_CARVEOUT_TOP and everything below it down; SECFW keeps
 + * MC_SECURITY_CARVEOUT1 so SC7 is unaffected, and U-Boot recomputes the usable
 + * DRAM top from the MC registers.
 + */
