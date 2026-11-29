@@ -271,6 +271,8 @@
           pkgs.bc
           pkgs.dtc
           pkgs.openssl # TF-A v2.16 calls it while building
+          pkgs.ubootTools # mkimage, for the L4T uImage
+          pkgs.kmod # depmod
         ];
       in
       {

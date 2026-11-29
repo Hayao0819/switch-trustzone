@@ -15,3 +15,21 @@
 	path = optee/upstream
 	url = https://github.com/OP-TEE/optee_os.git
 	ignore = all
+[submodule "optee/linux/kernel-4.9"]
+	path = optee/linux/kernel-4.9
+	url = https://github.com/theofficialgman/switch-l4t-kernel-4.9.git
+	branch = linux-dev
+	ignore = all
+	shallow = true
+[submodule "optee/linux/nvidia"]
+	path = optee/linux/nvidia
+	url = https://github.com/theofficialgman/switch-l4t-kernel-nvidia.git
+	branch = linux-dev
+	ignore = all
+	shallow = true
+[submodule "optee/linux/nvgpu"]
+	path = optee/linux/nvgpu
+	url = https://gitlab.com/switchroot/kernel/l4t-kernel-nvgpu.git
+	branch = linux-3.4.0-r32.5
+	ignore = all
+	shallow = true

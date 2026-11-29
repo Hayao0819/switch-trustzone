@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Sun, 29 Nov 2026 22:51:17 +0900
+Subject: [PATCH] arm64: tegra_linux_defconfig: enable the OP-TEE driver
+
+OP-TEE runs as BL32 under TF-A on the Switch. The driver gives Linux
+/dev/tee0 and /dev/teepriv0 for libteec and tee-supplicant.
+---
+ arch/arm64/configs/tegra_linux_defconfig | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/arch/arm64/configs/tegra_linux_defconfig b/arch/arm64/configs/tegra_linux_defconfig
+index d062e0bc..253b8810 100644
+--- a/arch/arm64/configs/tegra_linux_defconfig
++++ b/arch/arm64/configs/tegra_linux_defconfig
+@@ -1689,6 +1689,12 @@ CONFIG_PHY_TEGRA_XUSB=y
+ #
+ # FPGA Configuration Support
+ #
++
++#
++# TEE drivers
++#
++CONFIG_TEE=y
++CONFIG_OPTEE=y
+ CONFIG_NVPMODEL_EMC=y
+ # CONFIG_TEGRA_NVLINK is not set
+ 

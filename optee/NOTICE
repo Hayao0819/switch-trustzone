@@ -2,3 +2,10 @@ optee/upstream is OP-TEE OS, BSD-2-Clause.
   optee/upstream  https://github.com/OP-TEE/optee_os
 
 The patches in optee/patches/ modify that source and carry the same licence.
+
+optee/linux holds the switchroot L4T kernel, GPL-2.0.
+  optee/linux/kernel-4.9  https://github.com/theofficialgman/switch-l4t-kernel-4.9
+  optee/linux/nvidia      https://github.com/theofficialgman/switch-l4t-kernel-nvidia
+  optee/linux/nvgpu       https://gitlab.com/switchroot/kernel/l4t-kernel-nvgpu
+
+The patches in optee/linux/patches/ modify the kernel and carry its licence.

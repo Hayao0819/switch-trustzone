@@ -12,7 +12,7 @@ usage() {
 	cat <<-EOF
 		Usage: ${0##*/} [-b BASE] [-c] [COMPONENT...]
 		Check out each component's submodule pin and apply its patches.
-		COMPONENT is tf-a, hekate or optee; the default is all of them.
+		COMPONENT is tf-a, hekate, optee or linux; the default is all of them.
 
 		  -b BASE  TF-A tree: fork or upstream (default: $TFA_BASE)
 		  -c       only check; exit 0 if applied, 1 if at the pin, 2 otherwise
@@ -20,6 +20,22 @@ usage() {
 	EOF
 }
 
+# linux is the L4T kernel under optee/linux; the others keep their tree in upstream/.
+component_tree() {
+	if [[ $1 == linux ]]; then
+		printf '%s\n' optee/linux/kernel-4.9
+	else
+		printf '%s\n' "$1/upstream"
+	fi
+}
+
+component_patches() {
+	if [[ $1 == linux ]]; then
+		printf '%s\n' "$PROJECT_ROOT/optee/linux/patches"
+	else
+		printf '%s\n' "$PROJECT_ROOT/$1/patches"
+	fi
+}
 
 check_component() {
 	local -r _component=$1
@@ -29,9 +45,9 @@ check_component() {
 	if [[ $_component == tf-a ]]; then
 		"$PROJECT_ROOT/tf-a/assemble.sh" -b "$TFA_BASE" -c || _status=$?
 	else
-		_tree=$_component/upstream
+		_tree=$(component_tree "$_component")
 		_pin=$(submodule_pin "$_tree")
-		mapfile -t _patches < <(patch_series "$PROJECT_ROOT/$_component/patches")
+		mapfile -t _patches < <(patch_series "$(component_patches "$_component")")
 		series_status "$PROJECT_ROOT/$_tree" "$_pin" "${_patches[@]}" ||
 			_status=$?
 	fi
@@ -51,12 +67,12 @@ apply_component() {
 		"$PROJECT_ROOT/tf-a/assemble.sh" -b "$TFA_BASE"
 		return
 	fi
-	_tree=$_component/upstream
+	_tree=$(component_tree "$_component")
 	[[ -e $PROJECT_ROOT/$_tree/.git ]] || die "$_tree is not checked out (git submodule update --init)"
 	_pin=$(submodule_pin "$_tree")
 
 	git -C "$PROJECT_ROOT/$_tree" checkout -q -B switch-tz "$_pin"
-	mapfile -t _patches < <(patch_series "$PROJECT_ROOT/$_component/patches")
+	mapfile -t _patches < <(patch_series "$(component_patches "$_component")")
 	for _patch in "${_patches[@]}"; do
 		git -C "$PROJECT_ROOT/$_tree" am -q "$_patch" ||
 			die "$_component: $(basename "$_patch") failed to apply"
@@ -80,11 +96,11 @@ main() {
 	done
 	shift $((OPTIND - 1))
 	check_tfa_base "$TFA_BASE"
-	(($#)) || set -- tf-a hekate optee
+	(($#)) || set -- tf-a hekate optee linux
 
 	for _component; do
 		case $_component in
-		tf-a | hekate | optee) ;;
+		tf-a | hekate | optee | linux) ;;
 		*) usage_error "unknown component: $_component" ;;
 		esac
 	done

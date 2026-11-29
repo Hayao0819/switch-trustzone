@@ -12,7 +12,7 @@ usage() {
 	cat <<-EOF
 		Usage: ${0##*/} [-b BASE] [-d SUBDIR] [COMPONENT...]
 		Replace a component's patch files with the commits on top of its pin.
-		COMPONENT is tf-a, hekate or optee; the default is all of them.
+		COMPONENT is tf-a, hekate, optee or linux; the default is all of them.
 		A commit goes to the subdirectory that already holds a patch with its
 		subject; subdirectories that get no commit are left as they are. A component
 		without patches gets them directly in its patch directory. TF-A writes its
@@ -37,6 +37,10 @@ refresh_component() {
 	local -a _commits=() _subdirs=() _patches
 	case $_component in
 	tf-a) _tree=tf-a/$TFA_BASE ;;
+	linux)
+		_tree=optee/linux/kernel-4.9
+		_patch_dir=$PROJECT_ROOT/optee/linux/patches
+		;;
 	esac
 	_pin=$(submodule_pin "$_tree")
 
@@ -97,11 +101,11 @@ main() {
 	shift $((OPTIND - 1))
 	check_tfa_base "$TFA_BASE"
 	[[ -z $_new_subdir || $_new_subdir =~ ^/[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]] || usage_error "bad subdirectory: ${_new_subdir#/}"
-	(($#)) || set -- tf-a hekate optee
+	(($#)) || set -- tf-a hekate optee linux
 
 	for _component; do
 		case $_component in
-		tf-a | hekate | optee) ;;
+		tf-a | hekate | optee | linux) ;;
 		*) usage_error "unknown component: $_component" ;;
 		esac
 	done
