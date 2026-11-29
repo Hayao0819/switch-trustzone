@@ -10,7 +10,7 @@ The [demo](demo/) lets you check from Ubuntu that it works.
 
 It has been tested on an unpatched Erista. [OP-TEE](optee/) support is currently highly experimental.
 
-The [emulator](emulator/) checks that TF-A and OP-TEE boot on a QEMU model of the Tegra X1.
+The [emulator](emulator/) checks that TF-A and OP-TEE boot on a QEMU model of the Tegra X1; `./build/start_emulator_optee.sh` builds what it needs and boots Ubuntu on it.
 
 See the [architecture guide](docs/architecture.md) for details.
 

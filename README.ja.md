@@ -10,7 +10,7 @@ Erista Tegra X1 を積んだ Nintendo Switch で、Trusted Firmware-A を EL3 �
 
 未対策の Erista で動作確認しています。[OP-TEE](optee/)は現在非常に実験的です。
 
-[エミュレータ](emulator/) では、Tegra X1 を模した QEMU 上で TF-A と OP-TEE の起動を確かめられます。
+[エミュレータ](emulator/) では、Tegra X1 を模した QEMU 上で TF-A と OP-TEE の起動を確かめられます。`./build/start_emulator_optee.sh` を実行すると、必要なものをビルドしてその上で Ubuntu を起動します。
 
 詳細は [構成](docs/architecture.ja.md) を参照ください。
 

@@ -4,9 +4,22 @@
 
 Tegra X1 対応の QEMU である [yellows8/tegra_qemu](https://github.com/yellows8/tegra_qemu) を用いたエミュレーターを起動します。QEMU 11.1.3の変更に追従し、動作に際したバグを修正するパッチもホストしています。
 
+## すぐに試す
+
+```sh
+./build/start_emulator_optee.sh
+./build/start_emulator_trusty.sh
+```
+
+`nix develop` の外で実行した場合は、スクリプトが自分で `nix develop` に入り直します。初回は QEMU、トラステッド OS を組み込んだ BL31、このリポジトリの hekate をビルドし、ファームウェアのログは UART-A に出るようにします。続いて `emulator/fetch.sh` が hekate 6.5.5 と switchroot Ubuntu Noble 5.1.2 (約 2 GiB) をダウンロードし、ハッシュを確かめます。OP-TEE の場合は OP-TEE ドライバ入りの L4T カーネルもビルドするので、初回はしばらくかかります。そのあと SD カードイメージを作って起動すると、パネルの表示がウィンドウに出て、シリアルコンソールは端末に残ります。2 回目以降はできあがっているものを使い回し、`-r` を付けたときだけファームウェアとイメージを作り直します。出力先は `build/out/emulator-optee` と `build/out/emulator-trusty` で、実機向けのビルドとは混ざりません。Trusty 版を使うには、`trusty/sync.sh` で Trusty のツリー (約 52 GiB) を取得しておく必要があります。
+
+`-s` は BL31 とトラステッド OS をスタブから起動するだけにとどめます。`-c` はウィンドウを出さずに端末だけで動かし、`-G` は nvgpu ありで起動し、`-m PORT` は QEMU モニタを `127.0.0.1:PORT` に開きます。
+
+パネルは Switch と同じく縦長なので、hekate と起動スプラッシュは横倒しに見えます。OP-TEE ではカーネルログに `optee: initialized driver` が出ます。起動は初回設定まで進み、Xorg が Ubuntu のデスクトップをパネルに描画します。キーボード、マウス、タッチの入力はまだありません。
+
 ## スタブから起動する
 
-スタブから起動する手順は次のとおりです。
+`./build/start_emulator_optee.sh -s` が実行するのは次の手順です。
 
 ```sh
 ./emulator/build.sh

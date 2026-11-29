@@ -4,9 +4,22 @@
 
 `emulator/upstream` pins QEMU 11.1.3 and `emulator/fork` pins [yellows8/tegra_qemu](https://github.com/yellows8/tegra_qemu), a QEMU 9.2 fork with `tegrax1` (Erista) and `tegrax1plus` (Mariko) machines. `emulator/assemble.sh` merges the fork into upstream, keeping upstream wherever they conflict, and `emulator/patches` redoes those hunks for QEMU 11, then fixes the SD, GIC and Tegra X1 models in separate series. The machines have four Cortex-A57 cores with EL3, a GICv2 with security extensions at the Tegra X1 addresses, and models of the PMC, flow controller, memory controller and UARTs.
 
+## Quick start
+
+```sh
+./build/start_emulator_optee.sh
+./build/start_emulator_trusty.sh
+```
+
+Outside `nix develop`, the scripts rerun themselves inside it. The first run builds QEMU, BL31 with the trusted OS and this repository's hekate, with the firmware logging to UART-A. `emulator/fetch.sh` downloads hekate 6.5.5 and switchroot Ubuntu Noble 5.1.2 (about 2 GiB) and checks their hashes. For OP-TEE the script also builds the L4T kernel with the OP-TEE driver, which takes a while the first time. It then makes the SD card image and boots it: a window shows the panel and the serial console stays in the terminal. Later runs reuse what exists, and `-r` rebuilds the firmware and the image. The outputs go to `build/out/emulator-optee` and `build/out/emulator-trusty`, apart from the hardware builds. The Trusty script needs the Trusty tree from `trusty/sync.sh` (about 52 GiB).
+
+`-s` only starts BL31 and the trusted OS from a stub, `-c` keeps everything on the terminal without a window, `-G` boots with nvgpu, and `-m PORT` opens the QEMU monitor on `127.0.0.1:PORT`.
+
+The panel is portrait, as on the Switch, so hekate and the boot splash appear on their side. With OP-TEE the kernel log shows `optee: initialized driver`. The boot reaches the first-boot setup, and Xorg draws the Ubuntu desktop on the panel. There is no keyboard, mouse or touch input yet.
+
 ## Boot from a stub
 
-To boot from a stub:
+`./build/start_emulator_optee.sh -s` runs these steps:
 
 ```sh
 ./emulator/build.sh
