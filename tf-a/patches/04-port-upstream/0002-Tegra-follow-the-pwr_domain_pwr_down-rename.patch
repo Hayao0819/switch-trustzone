@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: hayao <shun819.mail@gmail.com>
 Date: Fri, 14 Aug 2026 09:31:35 +0900
-Subject: [PATCH 2/3] Tegra: follow the pwr_domain_pwr_down rename
+Subject: [PATCH] Tegra: follow the pwr_domain_pwr_down rename
 
 db5fe4f49 dropped the "wfi" from the handler name. Tegra's implementation
 is __dead2, so the relaxed "may return" contract changes nothing here.

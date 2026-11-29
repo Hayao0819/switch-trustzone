@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Arve=20Hj=C3=B8nnev=C3=A5g?= <arve@android.com>
+Date: Wed, 2 Dec 2020 15:51:35 -0800
+Subject: [PATCH] spd: trusty: Fix TRUSTY_SPD_WITH_GENERIC_SERVICES
+
+The recent change to allow clients to retrieve service UUID expanded the
+range registerted for trusty_smc_handler so that it overlaps with the
+range used by trusty_generic_platform_smc. Register a separate range to
+cover the get uuid calls instead.
+
+Change-Id: Ib2d3f172e1aa6281aeef7be40d10894a6ee887de
+---
+ services/spd/trusty/trusty.c | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/services/spd/trusty/trusty.c b/services/spd/trusty/trusty.c
+index 7daebcdd1..433d63a95 100644
+--- a/services/spd/trusty/trusty.c
++++ b/services/spd/trusty/trusty.c
+@@ -523,12 +523,22 @@ DECLARE_RT_SVC(
+ 	trusty_fast,
+ 
+ 	OEN_TOS_START,
+-	OEN_TOS_END,
++	SMC_ENTITY_SECURE_MONITOR,
+ 	SMC_TYPE_FAST,
+ 	trusty_setup,
+ 	trusty_smc_handler
+ );
+ 
++DECLARE_RT_SVC(
++	trusty_fast_uuid,
++
++	OEN_TOS_END,
++	OEN_TOS_END,
++	SMC_TYPE_FAST,
++	NULL,
++	trusty_smc_handler
++);
++
+ /* Define a SPD runtime service descriptor for yielding SMC calls */
+ DECLARE_RT_SVC(
+ 	trusty_std,

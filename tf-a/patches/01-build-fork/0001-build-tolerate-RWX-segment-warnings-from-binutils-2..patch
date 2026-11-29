@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: hayao <shun819.mail@gmail.com>
 Date: Wed, 12 Aug 2026 20:27:24 +0900
-Subject: [PATCH 1/7] build: tolerate RWX segment warnings from binutils 2.39
- and later
+Subject: [PATCH] build: tolerate RWX segment warnings from binutils 2.39 and
+ later
 
 binutils 2.39 started warning about load segments that are both writable
 and executable, and TF_LDFLAGS carries --fatal-warnings, so the link fails

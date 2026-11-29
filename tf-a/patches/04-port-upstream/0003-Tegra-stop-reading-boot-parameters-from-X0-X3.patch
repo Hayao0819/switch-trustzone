@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: hayao <shun819.mail@gmail.com>
 Date: Fri, 14 Aug 2026 09:31:35 +0900
-Subject: [PATCH 3/3] Tegra: do not read boot parameters out of X0-X3
+Subject: [PATCH] Tegra: stop reading boot parameters from X0-X3
 
 3e14df6f6 stopped bl31_entrypoint.S zeroing X0-X3 before entering C, so
 the NULL checks that chose between the register arguments and the platform
@@ -14,7 +14,7 @@ This is upstream 0b9f05fca, reapplied after the platform rewind.
  1 file changed, 4 insertions(+), 8 deletions(-)
 
 diff --git a/plat/nvidia/tegra/common/tegra_bl31_setup.c b/plat/nvidia/tegra/common/tegra_bl31_setup.c
-index 33509eac8..dc620cf99 100644
+index f4c12fa28..213356fc8 100644
 --- a/plat/nvidia/tegra/common/tegra_bl31_setup.c
 +++ b/plat/nvidia/tegra/common/tegra_bl31_setup.c
 @@ -92,8 +92,8 @@ plat_params_from_bl2_t *bl31_get_plat_params(void)

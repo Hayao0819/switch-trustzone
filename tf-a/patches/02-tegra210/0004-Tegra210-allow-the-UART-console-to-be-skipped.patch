@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: hayao <shun819.mail@gmail.com>
 Date: Wed, 12 Aug 2026 20:27:25 +0900
-Subject: [PATCH 7/7] Tegra: allow the UART console to be skipped
+Subject: [PATCH] Tegra210: allow the UART console to be skipped
 
 plat_enable_console() assumes a reachable UART. On boards where the pins
 are not brought out, the call is useless at best, and the uart_id handed
@@ -13,10 +13,10 @@ TEGRA_SKIP_CONSOLE so a platform can leave it out.
  2 files changed, 5 insertions(+)
 
 diff --git a/plat/nvidia/tegra/common/tegra_bl31_setup.c b/plat/nvidia/tegra/common/tegra_bl31_setup.c
-index 73a2859e7..33509eac8 100644
+index 964542194..f4c12fa28 100644
 --- a/plat/nvidia/tegra/common/tegra_bl31_setup.c
 +++ b/plat/nvidia/tegra/common/tegra_bl31_setup.c
-@@ -194,7 +194,9 @@ void bl31_early_platform_setup2(u_register_t arg0, u_register_t arg1,
+@@ -199,7 +199,9 @@ void bl31_early_platform_setup2(u_register_t arg0, u_register_t arg1,
  	/*
  	 * Enable console for the platform
  	 */

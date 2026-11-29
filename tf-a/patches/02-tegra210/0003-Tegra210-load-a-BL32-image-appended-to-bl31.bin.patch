@@ -1,27 +1,29 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: hayao <shun819.mail@gmail.com>
 Date: Wed, 12 Aug 2026 20:27:25 +0900
-Subject: [PATCH 6/7] Tegra: allow a BL32 image appended to bl31.bin
+Subject: [PATCH] Tegra210: load a BL32 image appended to bl31.bin
 
 Some previous-stage bootloaders load a single blob and never fill
 bl32_ep_info, so BL31 has no entry point for a Trusted OS even when one is
 sitting in TZDRAM. Under TEGRA_BL32_APPENDED, synthesize the entry point
-from BL32_BASE rather than leaving it empty, and pass the size of the BL32
-region in the first argument.
+from BL32_BASE rather than leaving it empty. Trusty takes the size of the
+BL32 region in its first argument. opteed reads args.arg0 as the image's
+execution state instead, so it gets MODE_RW_64 and the other arguments
+stay zero: no pager, no memory limit and no DT.
 ---
- plat/nvidia/tegra/common/tegra_bl31_setup.c | 12 ++++++++++++
+ plat/nvidia/tegra/common/tegra_bl31_setup.c | 17 +++++++++++++++++
  plat/nvidia/tegra/soc/t210/platform_t210.mk |  3 +++
- 2 files changed, 15 insertions(+)
+ 2 files changed, 20 insertions(+)
 
 diff --git a/plat/nvidia/tegra/common/tegra_bl31_setup.c b/plat/nvidia/tegra/common/tegra_bl31_setup.c
-index 6df6b6879..73a2859e7 100644
+index 6df6b6879..964542194 100644
 --- a/plat/nvidia/tegra/common/tegra_bl31_setup.c
 +++ b/plat/nvidia/tegra/common/tegra_bl31_setup.c
-@@ -123,6 +123,18 @@ void bl31_early_platform_setup2(u_register_t arg0, u_register_t arg1,
+@@ -123,6 +123,23 @@ void bl31_early_platform_setup2(u_register_t arg0, u_register_t arg1,
  		memcpy(&bl32_args, &arg_from_bl2->bl32_ep_info->args, sizeof(bl32_args));
  #endif
  	}
-+#if defined(SPD_trusty) && (TEGRA_BL32_APPENDED == 1)
++#if TEGRA_BL32_APPENDED == 1
 +	else {
 +		/* The previous stage leaves bl32_ep_info empty; the image is
 +		 * already in TZDRAM, appended to bl31.bin. */
@@ -30,7 +32,12 @@ index 6df6b6879..73a2859e7 100644
 +		bl32_image_ep_info.pc = (uintptr_t)BL32_BASE;
 +		bl32_image_ep_info.spsr = SPSR_64(MODE_EL1, MODE_SP_ELX,
 +						  DISABLE_ALL_EXCEPTIONS);
++#if defined(SPD_trusty)
 +		bl32_args.arg0 = (uint64_t)(BL32_LIMIT - BL32_BASE);
++#elif defined(SPD_opteed)
++		/* opteed takes args.arg0 as the execution state, not a size. */
++		bl32_image_ep_info.args.arg0 = MODE_RW_64;
++#endif
 +	}
 +#endif
  

@@ -198,6 +198,7 @@
             pkgs.python312 # Trusty's build.py needs >= 3.11
             pkgs.bc
             pkgs.dtc
+            pkgs.openssl # TF-A v2.16 calls it while building
           ];
         };
 

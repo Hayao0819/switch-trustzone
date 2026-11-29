@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: hayao <shun819.mail@gmail.com>
 Date: Wed, 12 Aug 2026 20:27:24 +0900
-Subject: [PATCH 2/7] Tegra: map PLAT_ARM_GIC* onto the Tegra GIC bases
+Subject: [PATCH] Tegra: map PLAT_ARM_GIC* onto the Tegra GIC bases
 
 services/spd/trusty/generic-arm64-smcall.c answers SMC_FC_GET_REG_BASE out
 of PLAT_ARM_GICD_BASE and PLAT_ARM_GICC_BASE, which no Tegra platform

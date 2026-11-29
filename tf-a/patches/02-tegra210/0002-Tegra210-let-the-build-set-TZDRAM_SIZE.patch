@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: hayao <shun819.mail@gmail.com>
 Date: Wed, 12 Aug 2026 20:27:24 +0900
-Subject: [PATCH 3/7] Tegra: allow TZDRAM_SIZE to be set from the build
+Subject: [PATCH] Tegra210: let the build set TZDRAM_SIZE
 
 TZDRAM_SIZE is fixed at 4MB in platform_def.h and TZDRAM_BASE is assigned
 with := in platform_t210.mk, so neither can be changed without editing the
