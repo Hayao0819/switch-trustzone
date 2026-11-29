@@ -7,7 +7,6 @@
 
 #define TZDRAM_BASE 0xFF800000UL
 #define BL32_BASE 0xFF840000UL /* TF-A's BL32_BASE */
-#define EXPECTED_BL32_FIRST_WORD 0x94000676U
 
 static unsigned long ns_page;
 
@@ -53,8 +52,6 @@ static int __init tzdemo_init(void)
 	smc("TRUSTED_OS_REVISION", 0xbf00ff03);
 
 	pr_info("tzdemo ---- kernel (EL1 non-secure) reads secure DRAM ----\n");
-	pr_info("tzdemo   expected at 0x%08lx: 0x%08x\n", BL32_BASE,
-		EXPECTED_BL32_FIRST_WORD);
 	peek("TZDRAM", TZDRAM_BASE);
 	peek("BL32", BL32_BASE);
 

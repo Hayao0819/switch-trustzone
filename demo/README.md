@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-The demo checks the Trusty SMC interface and the hardware isolation of TZDRAM.
+The demo asks the trusted OS for its UID and checks that TZDRAM is isolated in hardware. It recognizes the Trusty and OP-TEE UIDs.
 
 ![demo output](tz-isolation-demo.png)
 

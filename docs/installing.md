@@ -11,10 +11,10 @@ Mount the SD card directly or connect it through hekate's USB Mass Storage (UMS)
 After building the project, run:
 
 ```sh
-./build/install-sd.sh <mount-point> [entry-name] [template-entry]
+./build/install-sd.sh [-t trusty|optee] [-e entry-name] [-f template-entry] [-i root-label] <mount-point>
 ```
 
-The entry name defaults to `ubuntu-jammy-repo`. New entries use an existing entry as a template. If no template name is given, the script selects the first entry under `switchroot/` that contains `uImage`.
+The entry name (`-e`) defaults to `ubuntu-jammy-repo`. New entries use an existing entry as a template. If `-f` is not given, the script selects the first entry under `switchroot/` that contains `uImage`. The new entry's ini looks for the same root partition label as the template's entry, such as `SWR-NOB` for Ubuntu 24.04, and `-i` overrides it.
 
 Existing files are moved to `<name>.bak` the first time they are replaced. The script stops if it finds a symbolic link and reads written files back with `O_DIRECT` for verification. If an operation fails, it prints the paths written up to that point.
 
@@ -30,7 +30,7 @@ sudo rtcwake -m mem -s 20
 sudo demo/tz-isolation-demo.sh
 ```
 
-The boot succeeded if `nproc` reports 4, the Trusty UUID is `f025ee40 4c30bca2 73a14c8c f18a7dc5`, and the system resumes from SC7. The last command displays the TZDRAM boundary at `0xFF800000`.
+The boot succeeded if `nproc` reports 4, the trusted OS UUID is `f025ee40 4c30bca2 73a14c8c f18a7dc5` (Trusty), and the system resumes from SC7. The last command displays the TZDRAM boundary at `0xFF800000`.
 
 ## Recovery
 

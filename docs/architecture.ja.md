@@ -7,13 +7,13 @@
 ```text
 USB ペイロード -> 第一段の hekate -> hekate-8m.bin
   -> BL31 (TF-A, EL3)
-  -> BL32 (Trusty, S-EL1)
+  -> BL32 (Trusty または OP-TEE, S-EL1)
   -> BL33 (U-Boot, EL2) -> Linux -> Ubuntu
 ```
 
-第二段の hekate は 8 MiB の TZDRAM を予約し、`bl31.bin` を `TZDRAM_BASE`、U-Boot を `0xAA000000` へ配置します。
+第二段の hekate は TZDRAM を 8 MiB 予約し、`bl31.bin` を `TZDRAM_BASE` に、U-Boot を `0xAA000000` に置きます。
 
-`bl31.bin` の先頭 256 KiB が BL31、`BL32_BASE` 以降が Trusty です。
+`bl31.bin` の先頭 256 KiB が BL31 で、`BL32_BASE` から後ろに Trusted OS が続く構成です。
 
 ## メモリマップ
 
@@ -25,17 +25,17 @@ USB ペイロード -> 第一段の hekate -> hekate-8m.bin
 0x0FF800000  +----------------------------+  TZDRAM_BASE
              | BL31                       |  256 KiB 領域
 0x0FF840000  +----------------------------+  BL32_BASE
-             | Trusty                     |
+             | Trusty or OP-TEE           |
 0x100000000  +----------------------------+  TZDRAM_END
-             | Linux 第 2 バンク          |
+             | Linux 第 2 バンク            |
 0x17FFFFFFF  +----------------------------+
 ```
 
-hekate は TZDRAM のベースアドレスとサイズを TF-A へ渡し、TF-A が Tegra のメモリコントローラへ設定します。U-Boot が使える DRAM の範囲はカーブアウトレジスタから決まります。
+hekate が TZDRAM のベースアドレスとサイズを TF-A に渡し、TF-A がそれを Tegra のメモリコントローラに書き込みます。U-Boot が使える DRAM の範囲は、このカーブアウトレジスタの値で決まります。
 
-TZDRAM は NVDEC/TSEC のカーブアウトとは別に設定し、SC7 サスペンドに使う SECFW カーブアウトは残します。
+TZDRAM は NVDEC/TSEC のカーブアウトとは別枠です。SC7 サスペンドに使う SECFW カーブアウトもそのまま残ります。
 
-## 確認済みインターフェース
+## インターフェース
 
 | サービス | 結果 |
 | -- | -- |
@@ -44,4 +44,4 @@ TZDRAM は NVDEC/TSEC のカーブアウトとは別に設定し、SC7 サスペ
 | PSCI | 1.1 |
 | `AFFINITY_INFO` | CPU 0–3 が `ON` |
 
-確認方法は [demo/](../demo/) にあります。
+確認方法は [demo/](../demo/) を参照してください。

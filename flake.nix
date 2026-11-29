@@ -40,12 +40,22 @@
 
         treefmtEval = treefmt-nix.lib.evalModule pkgs ./treefmt.nix;
 
-        # attrNames comes back sorted, which is the patch order.
+        # Same order as build/env.sh: attrNames comes back sorted, and the
+        # -upstream subdirectories are for the TF-A upstream base.
         patchesIn =
           dir:
-          map (n: dir + "/${n}") (
-            lib.filter (lib.hasSuffix ".patch") (builtins.attrNames (builtins.readDir dir))
-          );
+          let
+            entries = builtins.readDir dir;
+            patchesOf =
+              d:
+              map (n: d + "/${n}") (
+                lib.filter (lib.hasSuffix ".patch") (builtins.attrNames (builtins.readDir d))
+              );
+            series = lib.filter (n: entries.${n} == "directory" && !lib.hasSuffix "-upstream" n) (
+              builtins.attrNames entries
+            );
+          in
+          patchesOf dir ++ lib.concatMap (sub: patchesOf (dir + "/${sub}")) series;
 
         # Must agree with build/env.sh; hekate's TZDRAM_SIZE_CFG has to match too.
         tzdramBase = "0xFF800000";
@@ -159,7 +169,7 @@
 
         checks.lint = pkgs.runCommand "lint" { nativeBuildInputs = codeTools; } ''
           cd ${self}
-          bash ./build/lint.sh --no-git
+          bash ./build/lint.sh -n
           touch $out
         '';
 

@@ -2,19 +2,60 @@
 # SPDX-License-Identifier: MIT
 #
 # Run repository linters.
-# Usage: lint.sh [--no-git]     (--no-git skips checks that need a work tree)
 
 set -eEuo pipefail
 
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+usage() {
+	cat <<-EOF
+		Usage: ${0##*/} [-n]
+		Run the shell, C, Nix, Markdown and EditorConfig linters.
+
+		  -n  skip the checks that need a git work tree
+		  -h  show this help
+	EOF
+}
+
 RUN_GIT_CHECKS=1
-[[ ${1:-} == --no-git ]] && RUN_GIT_CHECKS=0
+while getopts ':nh' OPT; do
+	case $OPT in
+	n) RUN_GIT_CHECKS=0 ;;
+	h)
+		usage
+		exit 0
+		;;
+	*)
+		echo "error: unknown option -$OPTARG" >&2
+		echo "Try '${0##*/} -h' for help." >&2
+		exit 2
+		;;
+	esac
+done
+shift $((OPTIND - 1))
+if (($#)); then
+	echo "error: unexpected argument: $1" >&2
+	exit 2
+fi
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 LINT_FAILED=0
 run_check() {
 	local -r _label=$1
 	echo "== $_label"
 	shift
 	"$@" || LINT_FAILED=1
+}
+
+check_flake_pin() {
+	local -r _submodule=$1 _input=$2
+	local _submodule_pin _flake_pin
+	_submodule_pin=$(git ls-files -s "$_submodule" | awk '{print $2}')
+	_flake_pin=$(python3 -c 'import json, sys; print(json.load(open("flake.lock"))["nodes"][sys.argv[1]]["locked"]["rev"])' "$_input")
+	if [[ $_submodule_pin != "$_flake_pin" ]]; then
+		echo "  $_submodule is $_submodule_pin but flake.lock has $_flake_pin for $_input" >&2
+		LINT_FAILED=1
+	else
+		echo "  $_submodule $_submodule_pin"
+	fi
 }
 
 mapfile -t SHELL_FILES < <(find build demo hekate tf-a trusty \
@@ -40,15 +81,8 @@ run_check markdownlint markdownlint "${MARKDOWN_FILES[@]}"
 run_check editorconfig editorconfig-checker
 
 if ((RUN_GIT_CHECKS)); then
-	echo "== flake input vs submodule pin"
-	TFA_SUBMODULE_PIN=$(git ls-files -s tf-a/fork | awk '{print $2}')
-	TFA_FLAKE_PIN=$(python3 -c 'import json;print(json.load(open("flake.lock"))["nodes"]["tf-a-src"]["locked"]["rev"])')
-	if [[ -n $TFA_FLAKE_PIN && $TFA_SUBMODULE_PIN != "$TFA_FLAKE_PIN" ]]; then
-		echo "  tf-a/fork is $TFA_SUBMODULE_PIN but flake.lock has $TFA_FLAKE_PIN" >&2
-		LINT_FAILED=1
-	else
-		echo "  ${TFA_SUBMODULE_PIN:-unknown}"
-	fi
+	echo "== flake inputs vs submodule pins"
+	check_flake_pin tf-a/fork tf-a-src
 fi
 
 if ((LINT_FAILED)); then

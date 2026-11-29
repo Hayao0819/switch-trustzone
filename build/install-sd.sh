@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: MIT
 #
 # Install build artifacts to an SD card.
-# Usage: install-sd.sh <sd-mount-point> [entry-name] [template-entry]
 
 set -eEuo pipefail
 
@@ -93,6 +92,17 @@ find_template() {
 	done
 }
 
+# Prints the root label of the switchroot entry that boots from switchroot/NAME/.
+template_root_id() {
+	local -r _mount_point=$1 _template_name=$2
+	local _ini
+	for _ini in "$_mount_point"/bootloader/ini/*.ini; do
+		grep -qx "boot_prefixes=/switchroot/$_template_name/" "$_ini" || continue
+		sed -n 's/^id=\([A-Za-z0-9_-]*\)$/\1/p' "$_ini" | head -n 1
+		return
+	done
+}
+
 clone_entry() {
 	local -r _mount_point=$1 _entry_name=$2 _destination=$4
 	local _template_name=$3 _template_dir _source _filename
@@ -103,7 +113,7 @@ clone_entry() {
 		return 0
 	fi
 	[[ -n $_template_name ]] || _template_name=$(find_template "$_mount_point" || true)
-	[[ -n $_template_name ]] || die 'no entry to clone from; pass one as the third argument'
+	[[ -n $_template_name ]] || die 'no entry to clone from; name one with -f'
 	validate_entry_name "$_template_name"
 	_template_dir=$_mount_point/switchroot/$_template_name
 	require_plain_dir "$_template_dir"
@@ -127,7 +137,7 @@ clone_entry() {
 }
 
 install_configs() {
-	local -r _mount_point=$1 _entry_name=$2
+	local -r _mount_point=$1 _entry_name=$2 _root_id=$3
 	local -r _entry_config=$_mount_point/bootloader/ini-tz/L4T-$_entry_name.ini
 	local -r _main_config=$_mount_point/bootloader/hekate_ipl-tz.ini
 
@@ -139,7 +149,7 @@ install_configs() {
 			[L4T Ubuntu ($_entry_name)]
 			l4t=1
 			boot_prefixes=/switchroot/$_entry_name/
-			id=SWR-JAM
+			id=$_root_id
 			r2p_action=self
 		EOF
 		install_file "$_mount_point" "$WORK_DIR/entry.ini" "$_entry_config"
@@ -183,17 +193,52 @@ print_summary() {
 	echo 'Reboot-to-payload uses the hekate copy stored in eMMC.'
 }
 
-main() {
-	local _mount_point=${1:-}
-	local -r _entry_name=${2:-ubuntu-jammy-repo} _template_name=${3:-}
-	local -r _combined_image=$OUTPUT_DIR/bl31-trusty.bin
-	local -r _hekate_image=$OUTPUT_DIR/hekate.bin
-	local _entry_dir
+usage() {
+	cat <<-EOF
+		Usage: ${0##*/} [-t OS] [-e NAME] [-f NAME] [-i ID] [-o DIR] [-s] MOUNT
+		Install bl31-OS.bin and the hekate payload to the SD card mounted at MOUNT.
 
-	[[ -n $_mount_point ]] || die "usage: $0 <sd-mount-point> [entry-name] [template-entry]"
+		  -t OS    trusted OS image to install: trusty or optee (default: $TRUSTED_OS)
+		  -e NAME  switchroot entry to create or update (default: ubuntu-jammy-repo)
+		  -f NAME  existing entry to clone from (default: the first with a uImage)
+		  -i ID    root partition label for a new entry (default: the label of
+		           the template's entry, or SWR-JAM)
+		  -o DIR   directory holding the build output (default: $OUTPUT_DIR)
+		  -s       MOUNT is a directory staging the card contents, not a mount
+		  -h       show this help
+	EOF
+}
+
+main() {
+	local _opt _mount_point _entry_name=ubuntu-jammy-repo _template_name='' _root_id='' _staging=0
+	local _combined_image _hekate_image _entry_dir
+	while getopts ':t:e:f:i:o:sh' _opt; do
+		case $_opt in
+		t) TRUSTED_OS=$OPTARG ;;
+		e) _entry_name=$OPTARG ;;
+		f) _template_name=$OPTARG ;;
+		i) _root_id=$OPTARG ;;
+		o) OUTPUT_DIR=$(absolute_path "$OPTARG") ;;
+		s) _staging=1 ;;
+		h)
+			usage
+			exit 0
+			;;
+		:) usage_error "option -$OPTARG needs an argument" ;;
+		*) usage_error "unknown option -$OPTARG" ;;
+		esac
+	done
+	shift $((OPTIND - 1))
+	(($# == 1)) || usage_error "expected one SD mount point"
+	check_trusted_os "$TRUSTED_OS"
+	_mount_point=$1
+	_combined_image=$OUTPUT_DIR/bl31-$TRUSTED_OS.bin
+	_hekate_image=$OUTPUT_DIR/hekate.bin
+
 	validate_entry_name "$_entry_name"
 	[[ -z $_template_name ]] || validate_entry_name "$_template_name"
-	mountpoint -q "$_mount_point" || die "$_mount_point is not a mount point"
+	[[ -z $_root_id || $_root_id =~ ^[A-Za-z0-9_-]+$ ]] || usage_error "bad root label: $_root_id"
+	((_staging)) || mountpoint -q "$_mount_point" || die "$_mount_point is not a mount point"
 	_mount_point=$(realpath -e -- "$_mount_point")
 	validate_sd_card "$_mount_point"
 	require_plain_file "$_combined_image"
@@ -202,13 +247,18 @@ main() {
 	WORK_DIR=$(mktemp -d)
 	trap finish EXIT
 	_entry_dir=$_mount_point/switchroot/$_entry_name
+	[[ -n $_template_name ]] || _template_name=$(find_template "$_mount_point" || true)
+	if [[ -z $_root_id && -n $_template_name ]]; then
+		_root_id=$(template_root_id "$_mount_point" "$_template_name")
+	fi
+	[[ -n $_root_id ]] || _root_id=SWR-JAM
 	clone_entry "$_mount_point" "$_entry_name" "$_template_name" "$_entry_dir"
 	require_plain_dir "$_entry_dir"
 
 	echo "installing to $_mount_point"
 	install_file "$_mount_point" "$_combined_image" "$_entry_dir/bl31.bin"
 	install_file "$_mount_point" "$_hekate_image" "$_mount_point/bootloader/payloads/hekate-8m.bin"
-	install_configs "$_mount_point" "$_entry_name"
+	install_configs "$_mount_point" "$_entry_name" "$_root_id"
 	sync
 	print_summary "$_mount_point"
 }

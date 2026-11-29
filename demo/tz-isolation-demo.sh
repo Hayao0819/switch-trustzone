@@ -8,9 +8,23 @@ set -eEuo pipefail
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 readonly SCRIPT_DIR
 readonly BL32_BASE=0xFF840000
-readonly EXPECTED_IMAGE_WORD=0x94000676
-readonly EXPECTED_TRUSTY_UID='f025ee40 4c30bca2 73a14c8c f18a7dc5'
 readonly GREEN='\033[32m' RED='\033[31m' BOLD='\033[1m' RESET='\033[0m'
+declare -rA TRUSTED_OS_UIDS=(
+	['f025ee40 4c30bca2 73a14c8c f18a7dc5']=Trusty
+	['384fb3e0 e7f811e3 af630002 a5d5c51b']=OP-TEE
+)
+
+usage() {
+	cat <<-EOF
+		Usage: ${0##*/} [-i FILE]
+		Ask the trusted OS for its UID and show which DRAM reads the memory
+		controller blocks. Run as root on the device.
+
+		  -i FILE  BL32 image to compare with TZDRAM (default: the first of
+		           lk.bin and tee-raw.bin found here or in build/out)
+		  -h       show this help
+	EOF
+}
 
 say() {
 	# shellcheck disable=SC2059
@@ -22,9 +36,9 @@ mc_irq_count() {
 	awk '/mc_status/ { sum=0; for (i=2; i<=5; i++) sum+=$i; print sum }' /proc/interrupts
 }
 
-find_lk_image() {
+find_bl32_image() {
 	local _candidate
-	for _candidate in "$SCRIPT_DIR/lk.bin" "$SCRIPT_DIR/../build/out/lk.bin"; do
+	for _candidate in "$SCRIPT_DIR"/{,../build/out/}{lk.bin,tee-raw.bin}; do
 		[[ -f $_candidate ]] && {
 			printf '%s\n' "$_candidate"
 			return
@@ -56,8 +70,36 @@ cleanup() {
 }
 
 main() {
-	local _kernel_log _uid_line _trusty_uid _control_address
-	local _kernel_read_value _lk_image _irq_before _irq_after
+	local _opt _bl32_image='' _kernel_log _uid_line _uid _control_address
+	local _kernel_read_value _image_word _irq_before _irq_after
+	while getopts ':i:h' _opt; do
+		case $_opt in
+		i) _bl32_image=$OPTARG ;;
+		h)
+			usage
+			exit 0
+			;;
+		:)
+			echo "error: option -$OPTARG needs an argument" >&2
+			exit 2
+			;;
+		*)
+			echo "error: unknown option -$OPTARG" >&2
+			echo "Try '${0##*/} -h' for help." >&2
+			exit 2
+			;;
+		esac
+	done
+	shift $((OPTIND - 1))
+	(($# == 0)) || {
+		echo "error: unexpected argument: $1" >&2
+		exit 2
+	}
+	[[ -n $_bl32_image ]] || _bl32_image=$(find_bl32_image || true)
+	[[ -z $_bl32_image || -f $_bl32_image ]] || {
+		echo "error: no BL32 image at $_bl32_image" >&2
+		exit 1
+	}
 
 	((EUID == 0)) || {
 		echo 'error: run as root' >&2
@@ -68,16 +110,16 @@ main() {
 	insmod "$SCRIPT_DIR/tzdemo.ko"
 	_kernel_log=$(dmesg | sed -n 's/^\[[^]]*\] tzdemo //p')
 	_uid_line=$(sed -n '/TRUSTED_OS_UID/{s/^ *//;p;}' <<<"$_kernel_log" | tail -1)
-	_trusty_uid=$(awk '{printf "%s %s %s %s", $(NF-3), $(NF-2), $(NF-1), $NF}' <<<"$_uid_line")
+	_uid=$(awk '{printf "%s %s %s %s", $(NF-3), $(NF-2), $(NF-1), $NF}' <<<"$_uid_line")
 	_control_address=$(sed -n 's/^  phys=//p' <<<"$_kernel_log" | tail -1)
 	_kernel_read_value=$(awk '/read BL32/ { value=$NF } END { print value }' <<<"$_kernel_log")
 
 	say "${BOLD}TrustZone isolation — Nintendo Switch (Tegra X1)${RESET}"
 	say 'kernel: %s  CPUs: %s' "$(uname -r)" "$(nproc)"
-	if [[ $_trusty_uid == "$EXPECTED_TRUSTY_UID" ]]; then
-		say "Trusty UID: ${GREEN}%s${RESET}" "$_trusty_uid"
+	if [[ -n ${TRUSTED_OS_UIDS[$_uid]:-} ]]; then
+		say "Trusted OS UID: ${GREEN}%s${RESET} (%s)" "$_uid" "${TRUSTED_OS_UIDS[$_uid]}"
 	else
-		say "Trusty UID: ${RED}%s${RESET}" "$_trusty_uid"
+		say "Trusted OS UID: ${RED}%s${RESET}" "$_uid"
 	fi
 
 	say '\nControl page at %s:' "$_control_address"
@@ -87,13 +129,13 @@ main() {
 	say '\nTZDRAM at %s:' "$BL32_BASE"
 	"$SCRIPT_DIR/tzmem" "$BL32_BASE" 32 | sed 's/^/  /'
 	_irq_after=$(mc_irq_count)
-	say 'kernel read: %s  expected image word: %s' "$_kernel_read_value" "$EXPECTED_IMAGE_WORD"
+	say 'kernel read: %s' "$_kernel_read_value"
 	say 'mc_status IRQs: %s -> %s' "$_irq_before" "$_irq_after"
 
-	_lk_image=$(find_lk_image || true)
-	if [[ -n $_lk_image ]]; then
-		say '\nlk.bin prefix:'
-		od -A n -t x1 -N 32 "$_lk_image" | sed 's/^ */  /'
+	if [[ -n $_bl32_image ]]; then
+		_image_word=$(od -An -tx4 -N4 --endian=little "$_bl32_image" | tr -d ' ')
+		say '\n%s first word: 0x%s' "$(basename "$_bl32_image")" "$_image_word"
+		od -A n -t x1 -N 32 "$_bl32_image" | sed 's/^ */  /'
 	fi
 
 	say '\nTZDRAM boundary:'

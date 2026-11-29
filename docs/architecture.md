@@ -7,13 +7,13 @@
 ```text
 USB payload -> first-stage hekate -> hekate-8m.bin
   -> BL31 (TF-A, EL3)
-  -> BL32 (Trusty, S-EL1)
+  -> BL32 (Trusty or OP-TEE, S-EL1)
   -> BL33 (U-Boot, EL2) -> Linux -> Ubuntu
 ```
 
 The second-stage hekate reserves 8 MiB of TZDRAM, places `bl31.bin` at `TZDRAM_BASE`, and places U-Boot at `0xAA000000`.
 
-The first 256 KiB of `bl31.bin` contains BL31; Trusty starts at `BL32_BASE`.
+The first 256 KiB of `bl31.bin` contains BL31; the trusted OS starts at `BL32_BASE`.
 
 ## Memory map
 
@@ -25,7 +25,7 @@ The first 256 KiB of `bl31.bin` contains BL31; Trusty starts at `BL32_BASE`.
 0x0FF800000  +----------------------------+  TZDRAM_BASE
              | BL31                       |  256 KiB region
 0x0FF840000  +----------------------------+  BL32_BASE
-             | Trusty                     |
+             | Trusty or OP-TEE           |
 0x100000000  +----------------------------+  TZDRAM_END
              | Linux, second bank         |
 0x17FFFFFFF  +----------------------------+
