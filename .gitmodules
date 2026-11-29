@@ -11,3 +11,7 @@
 	path = tf-a/upstream
 	url = https://github.com/ARM-software/arm-trusted-firmware.git
 	ignore = all
+[submodule "optee/upstream"]
+	path = optee/upstream
+	url = https://github.com/OP-TEE/optee_os.git
+	ignore = all

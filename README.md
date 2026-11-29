@@ -2,46 +2,51 @@
 
 [日本語](README.ja.md)
 
-Runs [Google Trusty](https://source.android.com/docs/security/features/trusty) as BL32 with Trusted Firmware-A at EL3 on a Nintendo Switch with an Erista Tegra X1 and switchroot L4T Ubuntu.
+Boots switchroot L4T Ubuntu on a Nintendo Switch with an Erista Tegra X1, with Trusted Firmware-A at EL3 and [Google Trusty](https://source.android.com/docs/security/features/trusty) or [OP-TEE OS](https://github.com/OP-TEE/optee_os) as BL32.
 
-## Hardware status
+## Demo and documentation
 
-Verified only on an unpatched, RCM-exploitable Erista unit running switchroot L4T Ubuntu 22.04 with kernel 4.9.140-l4t, where:
+The [demo](demo/) lets you check from Ubuntu that it works.
 
-- all four CPU cores start;
-- Trusty responds to `TRUSTED_OS_UID`;
-- an SC7 suspend/resume cycle completes;
-- Linux reads of TZDRAM are rejected by the memory controller.
+It has been tested on an unpatched Erista. [OP-TEE](optee/) support is currently highly experimental.
 
-Patched Erista and Mariko units are untested.
-
-See [demo/](demo/) for the on-device checks.
-
-The boot chain and memory map are in the [architecture guide](docs/architecture.md).
+See the [architecture guide](docs/architecture.md) for details.
 
 ## Requirements
 
 - a Nintendo Switch (Erista Tegra X1) able to boot hekate payloads;
 - hekate and switchroot L4T Ubuntu already installed on its SD card;
-- an existing L4T boot entry, which the installer copies to create a new one.
+- an existing L4T boot entry for Ubuntu.
 
 ## Build
 
-- Linux x86_64, the Android `repo` launcher, and Python 3.11 or later for Trusty;
-- an AArch64 cross toolchain for TF-A;
-- devkitARM for hekate;
-- about 52 GiB for the pinned Trusty source tree.
+Both BL32 options need an AArch64 cross toolchain for TF-A and an arm-none-eabi toolchain for hekate. `nix develop` provides both, and [build/](build/) covers building with Nix. Fetch the submodules first.
 
 ```sh
 git submodule update --init --recursive
+```
+
+### Trusty
+
+Trusty needs Linux x86_64, the Android `repo` launcher, Python 3.11 or later, and about 52 GiB of free space for its source tree.
+
+```sh
 ./trusty/sync.sh
 ./build/build-all.sh
 ```
 
-`nix develop` provides the tools except devkitARM. [build/](build/) also documents how to build TF-A with Nix.
+### OP-TEE
 
-Read [docs/installing.md](docs/installing.md) before copying the artifacts to an SD card. This build reserves 8 MiB of TZDRAM, so it uses a separate hekate payload and menu from existing boot entries configured for 1 MiB.
+OP-TEE needs Python 3 with the `cryptography` and `pyelftools` modules. The Linux-side setup is described in [optee/](optee/).
+
+```sh
+./build/build-all.sh -t optee
+```
+
+### Before installing
+
+Also read the [installation guide](docs/installing.md) before copying to the SD card. This build reserves 8 MiB of TZDRAM, so its hekate payload and menu are kept separate from existing boot entries that assume 1 MiB.
 
 ## Licence
 
-Project code is MIT licensed. Component patches retain the licence of their upstream project; see [NOTICE.md](NOTICE.md).
+The code written for this project is MIT licensed. Each component's patches carry the licence of its upstream project. The breakdown is in [NOTICE.md](NOTICE.md).

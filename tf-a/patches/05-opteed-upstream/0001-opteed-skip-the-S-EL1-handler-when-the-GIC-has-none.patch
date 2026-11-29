@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Sun, 29 Nov 2026 19:34:36 +0900
+Subject: [PATCH] opteed: skip the S-EL1 handler when the GIC has none
+
+With GICV2_G0_FOR_EL3 every Group 0 interrupt targets EL3, so the GIC
+has no S-EL1 interrupt type and registering a handler for it fails,
+which panicked when OP-TEE reported that it had initialised.
+---
+ services/spd/opteed/opteed_main.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/services/spd/opteed/opteed_main.c b/services/spd/opteed/opteed_main.c
+index 942049c83..005e29c54 100644
+--- a/services/spd/opteed/opteed_main.c
++++ b/services/spd/opteed/opteed_main.c
+@@ -834,7 +834,10 @@ static uintptr_t opteed_smc_handler(uint32_t smc_fid,
+ 			psci_register_spd_pm_hook(&opteed_pm);
+ 
+ #if !OPTEE_ALLOW_SMC_LOAD
+-			register_opteed_interrupt_handler();
++			/* GICv2 with Group 0 for EL3 has no S-EL1 interrupts to route. */
++			if (plat_ic_has_interrupt_type(INTR_TYPE_S_EL1)) {
++				register_opteed_interrupt_handler();
++			}
+ #endif
+ 		}
+ 

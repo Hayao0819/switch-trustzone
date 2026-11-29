@@ -19,6 +19,9 @@ TFA_BASE=fork
 CROSS_COMPILE=aarch64-unknown-linux-gnu-
 HEKATE_CROSS_COMPILE=arm-none-eabi-
 TRUSTY_TREE=$PROJECT_ROOT/trusty/tree
+# Non-secure SHM for OP-TEE; Linux must keep it out of its memory map.
+OPTEE_SHMEM_BASE=0xF0000000
+OPTEE_SHMEM_SIZE=0x00200000
 
 # TZDRAM_SIZE must equal hekate's TZDRAM_SIZE_CFG. BL31_SIZE is fixed by tegra_def.h.
 readonly TZDRAM_BASE=0xFF800000 TZDRAM_SIZE=0x00800000 BL31_SIZE=0x40000

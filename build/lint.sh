@@ -58,8 +58,10 @@ check_flake_pin() {
 	fi
 }
 
-mapfile -t SHELL_FILES < <(find build demo hekate tf-a trusty \
+mapfile -t SHELL_FILES < <(find build demo hekate optee tf-a trusty \
 	-path 'hekate/upstream' -prune -o \
+	-path 'optee/upstream' -prune -o \
+	-path 'optee/out' -prune -o \
 	-path 'tf-a/fork' -prune -o \
 	-path 'tf-a/upstream' -prune -o \
 	-name '*.sh' -type f -print | sort)
@@ -83,6 +85,7 @@ run_check editorconfig editorconfig-checker
 if ((RUN_GIT_CHECKS)); then
 	echo "== flake inputs vs submodule pins"
 	check_flake_pin tf-a/fork tf-a-src
+	check_flake_pin optee/upstream optee-src
 	check_flake_pin hekate/upstream hekate-src
 fi
 

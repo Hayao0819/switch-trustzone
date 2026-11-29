@@ -1,0 +1,4 @@
+optee/upstream is OP-TEE OS, BSD-2-Clause.
+  optee/upstream  https://github.com/OP-TEE/optee_os
+
+The patches in optee/patches/ modify that source and carry the same licence.

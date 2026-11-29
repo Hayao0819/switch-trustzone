@@ -1,0 +1,134 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Fri, 27 Nov 2026 13:42:27 +0900
+Subject: [PATCH] plat-tegra210: add the Tegra X1 platform
+
+Run as BL32 under TF-A's opteed on Tegra210, in the TZDRAM aperture left
+after BL31. Linux 4.9's OP-TEE driver needs reserved SHM, so a non-secure
+carveout is configured alongside dynamic SHM over both DRAM banks. The
+console is off unless CFG_8250_UART=y, as the UART pins may not be brought
+out.
+---
+ core/arch/arm/plat-tegra210/conf.mk           | 29 +++++++++++++++
+ core/arch/arm/plat-tegra210/main.c            | 37 +++++++++++++++++++
+ core/arch/arm/plat-tegra210/platform_config.h | 19 ++++++++++
+ core/arch/arm/plat-tegra210/sub.mk            |  4 ++
+ 4 files changed, 89 insertions(+)
+ create mode 100644 core/arch/arm/plat-tegra210/conf.mk
+ create mode 100644 core/arch/arm/plat-tegra210/main.c
+ create mode 100644 core/arch/arm/plat-tegra210/platform_config.h
+ create mode 100644 core/arch/arm/plat-tegra210/sub.mk
+
+diff --git a/core/arch/arm/plat-tegra210/conf.mk b/core/arch/arm/plat-tegra210/conf.mk
+new file mode 100644
+index 000000000..2a9c7ef97
+--- /dev/null
++++ b/core/arch/arm/plat-tegra210/conf.mk
+@@ -0,0 +1,29 @@
++# SPDX-License-Identifier: BSD-2-Clause
++
++include core/arch/arm/cpu/cortex-armv8-0.mk
++
++$(call force,CFG_ARM64_core,y)
++$(call force,CFG_WITH_ARM_TRUSTED_FW,y)
++$(call force,CFG_WITH_PAGER,n)
++$(call force,CFG_WITH_LPAE,y)
++$(call force,CFG_GIC,y)
++$(call force,CFG_SECURE_TIME_SOURCE_CNTPCT,y)
++$(call force,CFG_TEE_CORE_NB_CORE,4)
++supported-ta-targets = ta_arm64
++
++# BL31 owns the first 256 KiB of the 8 MiB TZDRAM aperture at 0xff800000.
++CFG_TZDRAM_START ?= 0xff840000
++CFG_TZDRAM_SIZE ?= 0x007c0000
++CFG_TEE_RAM_VA_SIZE ?= 0x00200000
++
++# Linux 4.9's OP-TEE driver refuses to probe without reserved SHM.
++CFG_SHMEM_START ?= 0xf0000000
++CFG_SHMEM_SIZE ?= 0x00200000
++
++# The second DRAM bank ends at 0x17fffffff; TCR.IPS has no 33-bit setting.
++CFG_CORE_ARM64_PA_BITS ?= 36
++CFG_LPAE_ADDR_SPACE_BITS ?= 36
++
++CFG_NUM_THREADS ?= 4
++CFG_DT ?= n
++CFG_8250_UART ?= n
+diff --git a/core/arch/arm/plat-tegra210/main.c b/core/arch/arm/plat-tegra210/main.c
+new file mode 100644
+index 000000000..a4972168b
+--- /dev/null
++++ b/core/arch/arm/plat-tegra210/main.c
+@@ -0,0 +1,37 @@
++// SPDX-License-Identifier: BSD-2-Clause
++
++#include <console.h>
++#include <drivers/gic.h>
++#include <drivers/serial8250_uart.h>
++#include <kernel/boot.h>
++#include <mm/core_memprot.h>
++#include <platform_config.h>
++
++register_ddr(DRAM0_BASE, DRAM0_SIZE);
++register_ddr(DRAM1_BASE, DRAM1_SIZE);
++
++register_phys_mem_pgdir(MEM_AREA_IO_SEC, GICD_BASE, GIC_DIST_REG_SIZE);
++register_phys_mem_pgdir(MEM_AREA_IO_SEC, GICC_BASE, GIC_CPU_REG_SIZE);
++
++void boot_primary_init_intc(void)
++{
++	gic_init(GICC_BASE, GICD_BASE);
++}
++
++void boot_secondary_init_intc(void)
++{
++	gic_init_per_cpu();
++}
++
++#ifdef CFG_8250_UART
++/* serial8250_uart_init() does no clock or baud setup; UART-A must already be up. */
++static struct serial8250_uart_data console_data;
++
++register_phys_mem_pgdir(MEM_AREA_IO_NSEC, CONSOLE_UART_BASE, CONSOLE_UART_SIZE);
++
++void plat_console_init(void)
++{
++	serial8250_uart_init(&console_data, CONSOLE_UART_BASE, 0, 0);
++	register_serial_console(&console_data.chip);
++}
++#endif
+diff --git a/core/arch/arm/plat-tegra210/platform_config.h b/core/arch/arm/plat-tegra210/platform_config.h
+new file mode 100644
+index 000000000..94630d48c
+--- /dev/null
++++ b/core/arch/arm/plat-tegra210/platform_config.h
+@@ -0,0 +1,19 @@
++/* SPDX-License-Identifier: BSD-2-Clause */
++
++#ifndef PLATFORM_CONFIG_H
++#define PLATFORM_CONFIG_H
++
++#include <mm/generic_ram_layout.h>
++
++#define GICD_BASE		0x50041000
++#define GICC_BASE		0x50042000
++
++#define CONSOLE_UART_BASE	0x70006000
++#define CONSOLE_UART_SIZE	0x40
++
++#define DRAM0_BASE		0x80000000
++#define DRAM0_SIZE		0x80000000
++#define DRAM1_BASE		0x100000000
++#define DRAM1_SIZE		0x80000000
++
++#endif
+diff --git a/core/arch/arm/plat-tegra210/sub.mk b/core/arch/arm/plat-tegra210/sub.mk
+new file mode 100644
+index 000000000..0f2c576b2
+--- /dev/null
++++ b/core/arch/arm/plat-tegra210/sub.mk
+@@ -0,0 +1,4 @@
++# SPDX-License-Identifier: BSD-2-Clause
++
++global-incdirs-y += .
++srcs-y += main.c

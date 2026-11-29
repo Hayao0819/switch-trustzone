@@ -12,7 +12,7 @@ usage() {
 	cat <<-EOF
 		Usage: ${0##*/} [-b BASE] [-c] [COMPONENT...]
 		Check out each component's submodule pin and apply its patches.
-		COMPONENT is tf-a or hekate; the default is all of them.
+		COMPONENT is tf-a, hekate or optee; the default is all of them.
 
 		  -b BASE  TF-A tree: fork or upstream (default: $TFA_BASE)
 		  -c       only check; exit 0 if applied, 1 if at the pin, 2 otherwise
@@ -80,11 +80,11 @@ main() {
 	done
 	shift $((OPTIND - 1))
 	check_tfa_base "$TFA_BASE"
-	(($#)) || set -- tf-a hekate
+	(($#)) || set -- tf-a hekate optee
 
 	for _component; do
 		case $_component in
-		tf-a | hekate) ;;
+		tf-a | hekate | optee) ;;
 		*) usage_error "unknown component: $_component" ;;
 		esac
 	done

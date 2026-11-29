@@ -5,7 +5,8 @@
     "/fork/",
     "\\.patch$",
     "^trusty/switch-tz\\.xml$",
-    "^build/out/"
+    "^build/out/",
+    "^optee/out/"
   ],
   "Disable": {
     "Indentation": true,

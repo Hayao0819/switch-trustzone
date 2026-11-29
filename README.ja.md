@@ -2,46 +2,51 @@
 
 [English](README.md)
 
-Erista Tegra X1 を搭載した Nintendo Switch の switchroot L4T Ubuntu で、Trusted Firmware-A を EL3、[Google Trusty](https://source.android.com/docs/security/features/trusty) を BL32 として起動します。
+Erista Tegra X1 を積んだ Nintendo Switch で、Trusted Firmware-A を EL3 に、[Google Trusty](https://source.android.com/docs/security/features/trusty) か [OP-TEE OS](https://github.com/OP-TEE/optee_os) を BL32 に置いて switchroot L4T Ubuntu を起動します。
 
-## 実機での確認
+## デモとドキュメント
 
-動作確認は、RCM の脆弱性が残る未対策の Erista 実機に switchroot L4T Ubuntu 22.04 (カーネル 4.9.140-l4t) を入れた環境でのみ行っています。
+[デモ](demo/) を用いることで Ubuntu から動作確認を行えます。
 
-- 4 コアすべてが起動する
-- Trusty が `TRUSTED_OS_UID` に応答する
-- SC7 へサスペンドし、元の状態へ復帰する
-- Linux から TZDRAM を読むと、メモリコントローラがアクセスを拒否する
+未対策の Erista で動作確認しています。[OP-TEE](optee/)は現在非常に実験的です。
 
-対策済みの Erista と Mariko では試していません。
-
-確認に使ったプログラムと実行例は [demo/](demo/) にあります。
-
-ブート経路とメモリマップは [構成](docs/architecture.ja.md) にあります。
+詳細は [構成](docs/architecture.ja.md) を参照ください。
 
 ## 前提
 
 - hekate のペイロードを起動できる Nintendo Switch (Erista Tegra X1)
 - SD カードに導入済みの hekate と switchroot L4T Ubuntu
-- 既存の L4T ブートエントリ。インストーラがこれを複製して新しいエントリを作ります
+- 既存の Ubuntu の L4T ブートエントリ
 
 ## ビルド
 
-- Trusty 用の Linux x86_64、Android `repo`、Python 3.11 以降
-- TF-A 用の AArch64 クロスツールチェーン
-- hekate 用の devkitARM
-- Trusty のソースツリーを置く約 52 GiB の空き容量
+どちらの BL32 でも、TF-A 用の AArch64 クロスツールチェーンと hekate 用の arm-none-eabi ツールチェーンが必要です。どちらも `nix develop` で揃い、Nix でのビルド方法は [build/](build/) にまとめてあります。最初に submodule を取得してください。
 
 ```sh
 git submodule update --init --recursive
+```
+
+### Trusty
+
+Linux x86_64、Android `repo`、Python 3.11 以降に加えて、ソースツリーを置く約 52 GiB の空き容量が要ります。
+
+```sh
 ./trusty/sync.sh
 ./build/build-all.sh
 ```
 
-`nix develop` で devkitARM 以外のツールが揃います。Nix を使った TF-A のビルド方法は [build/](build/) にあります。
+### OP-TEE
 
-SD カードへコピーする前に [導入手順](docs/installing.ja.md)を確認してください。このビルドは 8 MiB の TZDRAM を予約するため、1 MiB を前提とする既存のブートエントリとは hekate のペイロードとメニューを分けています。
+Python 3 と `cryptography`、`pyelftools` モジュールを使います。Linux 側で必要な設定は [optee/](optee/) に書いてあります。
+
+```sh
+./build/build-all.sh -t optee
+```
+
+### 導入の前に
+
+SD カードへコピーする前に、[導入手順](docs/installing.ja.md)も確認してください。このビルドは TZDRAM を 8 MiB 予約するので、1 MiB を前提とする既存のブートエントリとは hekate のペイロードもメニューも分けてあります。
 
 ## ライセンス
 
-このプロジェクトで書いたコードは MIT ライセンスです。各コンポーネントのパッチには、それぞれの上流ライセンスが適用されます。内訳は [NOTICE.ja.md](NOTICE.ja.md) に記載しています。
+このプロジェクトで書いたコードは MIT ライセンスです。各コンポーネントのパッチには、それぞれの上流のライセンスが適用されます。内訳は [NOTICE.ja.md](NOTICE.ja.md) に記載しました。
