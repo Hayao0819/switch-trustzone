@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Mon, 30 Nov 2026 02:55:24 +0900
+Subject: [PATCH] tegra/flow: use the T210 halt event bits
+
+---
+ hw/arm/tegra2/ppsb/flow/flow.c | 48 ++++++++++++++++++----------------
+ 1 file changed, 25 insertions(+), 23 deletions(-)
+
+diff --git a/hw/arm/tegra2/ppsb/flow/flow.c b/hw/arm/tegra2/ppsb/flow/flow.c
+index 966ca948a6..0cf163be96 100644
+--- a/hw/arm/tegra2/ppsb/flow/flow.c
++++ b/hw/arm/tegra2/ppsb/flow/flow.c
+@@ -138,6 +138,23 @@ static int tegra_flow_have_pending_irq(int cpu_id)
+     return 0;
+ }
+ 
++/* X1 halt events wake on bits 8-11 (GIC FIQ/IRQ, LIC FIQ/IRQ); Tegra2 uses IRQ_0 for the CPU and IRQ_1 for the COP. */
++static bool tegra_flow_cpu_irq_event(tegra_flow *s, int cpu_id)
++{
++    if (tegra_board >= TEGRAX1_BOARD) {
++        return cpu_id != TEGRA_BPMP && (s->halt_events[cpu_id].reg32 & 0xf00);
++    }
++    return s->halt_events[cpu_id].irq_0;
++}
++
++static bool tegra_flow_cop_irq_event(tegra_flow *s, int cpu_id)
++{
++    if (tegra_board >= TEGRAX1_BOARD) {
++        return cpu_id == TEGRA_BPMP && (s->halt_events[cpu_id].reg32 & 0xf00);
++    }
++    return s->halt_events[cpu_id].irq_1;
++}
++
+ static int tegra_flow_arm_event(tegra_flow *s, int cpu_id, int wait)
+ {
+     int ev_cnt = s->halt_events[cpu_id].zero;
+@@ -149,7 +166,7 @@ static int tegra_flow_arm_event(tegra_flow *s, int cpu_id, int wait)
+         }
+     }
+ 
+-    if (s->halt_events[cpu_id].irq_0) {
++    if (tegra_flow_cpu_irq_event(s, cpu_id)) {
+         if (TEGRA_BPMP != cpu_id) {
+             if (tegra_flow_have_pending_irq(cpu_id)) {
+                  goto fired;
+@@ -165,7 +182,7 @@ static int tegra_flow_arm_event(tegra_flow *s, int cpu_id, int wait)
+         unimplemented = 0;
+     }
+ 
+-    if (s->halt_events[cpu_id].irq_1) {
++    if (tegra_flow_cop_irq_event(s, cpu_id)) {
+         if (tegra_flow_have_pending_irq(TEGRA_BPMP)) {
+             goto fired;
+         }
+@@ -401,11 +418,11 @@ void tegra_flow_on_irq(int cpu_id)
+         }
+ 
+         if (cpu_id != TEGRA_BPMP) {
+-            if (s->halt_events[cpu_idX].irq_0) {
++            if (tegra_flow_cpu_irq_event(s, cpu_idX)) {
+                 goto event;
+             }
+         } else {
+-            if (s->halt_events[cpu_idX].irq_1) {
++            if (tegra_flow_cop_irq_event(s, cpu_idX)) {
+                 goto event;
+             }
+         }
+@@ -421,28 +438,13 @@ event:
+     }
+ 
+     if (!(s->halt_events[cpu_id].mode & WAIT_IRQ)) {
+-        if (tegra_cpu_is_powergated(cpu_id)) {
+-            if (cpu_id == TEGRA_BPMP) {
+-                g_assert(s->halt_events[cpu_id].mode & STOP);
+-            }
+-            else {
+-                for (uint32_t i=TEGRA_CCPLEX_CORE0; i<s->num_cpu; i++) {
+-                    if (cpu_id!=i) {
+-                        g_assert(s->halt_events[i].mode & STOP);
+-                    }
+-                }
+-            }
+-        } else {
+-            return;
+-        }
++        return;
+     }
+ 
+-    if (s->halt_events[cpu_id].mode & WAIT_IRQ) {
+-        s->halt_events[cpu_id].mode &= ~WAIT_IRQ;
++    s->halt_events[cpu_id].mode &= ~WAIT_IRQ;
+ 
+-        if (!(s->halt_events[cpu_id].mode & STOP)) {
+-            tegra_flow_run_cpu(cpu_id);
+-        }
++    if (!(s->halt_events[cpu_id].mode & STOP)) {
++        tegra_flow_run_cpu(cpu_id);
+     }
+ }
+ 

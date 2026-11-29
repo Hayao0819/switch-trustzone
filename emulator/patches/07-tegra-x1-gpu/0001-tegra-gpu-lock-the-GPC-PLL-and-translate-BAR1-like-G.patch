@@ -1,0 +1,160 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Mon, 30 Nov 2026 02:55:25 +0900
+Subject: [PATCH] tegra/gpu: lock the GPC PLL and translate BAR1 like GM20B
+
+---
+ hw/arm/tegra2/ahb/gpu/gpu.c | 65 +++++++++++++++++++++++++++++++++----
+ 1 file changed, 59 insertions(+), 6 deletions(-)
+
+diff --git a/hw/arm/tegra2/ahb/gpu/gpu.c b/hw/arm/tegra2/ahb/gpu/gpu.c
+index cd0dc55dea..20ef031e8f 100644
+--- a/hw/arm/tegra2/ahb/gpu/gpu.c
++++ b/hw/arm/tegra2/ahb/gpu/gpu.c
+@@ -54,6 +54,7 @@ typedef struct tegra_gpu_state {
+     qemu_irq irq_stall;
+     qemu_irq irq_nonstall;
+     MemoryRegion iomem;
++    AddressSpace dma_as;
+     uint32_t regs[0x2000000>>2];
+ } tegra_gpu;
+ 
+@@ -161,7 +162,7 @@ static MemTxResult tegra_gpu_translate_gmmu(tegra_gpu *s, dma_addr_t addr,
+ 
+     dma_addr_t pte_base=0;
+ 
+-    res = dma_memory_read(&address_space_memory, pdb + pde_i*8,
++    res = dma_memory_read(&s->dma_as, pdb + pde_i*8,
+                           pde, sizeof(pde),
+                           MEMTXATTRS_UNSPECIFIED);
+ 
+@@ -179,7 +180,7 @@ static MemTxResult tegra_gpu_translate_gmmu(tegra_gpu *s, dma_addr_t addr,
+     if (res == MEMTX_OK) {
+         pte_base &= (1ULL<<34)-1;
+ 
+-        res = dma_memory_read(&address_space_memory, pte_base + pte_i*8,
++        res = dma_memory_read(&s->dma_as, pte_base + pte_i*8,
+                               pte, sizeof(pte),
+                               MEMTXATTRS_UNSPECIFIED);
+     }
+@@ -203,6 +204,31 @@ static MemTxResult tegra_gpu_translate_gmmu(tegra_gpu *s, dma_addr_t addr,
+     return res;
+ }
+ 
++#define GPU_BAR1_OFFSET 0x1000000
++#define GPU_BUS_BAR1_BLOCK 0x1704
++
++/* BAR1 goes through the GMMU with the page directory of the instance block in bus_bar1_block. */
++static bool tegra_gpu_bar1_translate(tegra_gpu *s, hwaddr gva, IOMMUAccessFlags flag,
++                                     dma_addr_t *pa)
++{
++    uint32_t block = s->regs[GPU_BUS_BAR1_BLOCK >> 2];
++    dma_addr_t inst = (dma_addr_t)(block & 0xfffffff) << 12;
++    uint32_t pdb[2];
++
++    if (dma_memory_read(&s->dma_as, inst + 128 * 4, pdb, sizeof(pdb),
++                        MEMTXATTRS_UNSPECIFIED) != MEMTX_OK) {
++        return false;
++    }
++    return tegra_gpu_translate_gmmu(s, gva, pa, flag,
++                                    ((dma_addr_t)(pdb[1] & 0xff) << 32) | (pdb[0] & ~0xfffU),
++                                    !(pdb[0] & BIT(11))) == MEMTX_OK;
++}
++
++static bool tegra_gpu_bar1_virtual(tegra_gpu *s, hwaddr offset)
++{
++    return offset >= GPU_BAR1_OFFSET && (s->regs[GPU_BUS_BAR1_BLOCK >> 2] & BIT(31));
++}
++
+ #if 0
+ static void tegra_gpu_dump_gmmu_pages(tegra_gpu *s, dma_addr_t pdb, bool big_page_size, dma_addr_t gva, dma_addr_t size)
+ {
+@@ -220,13 +246,13 @@ static void tegra_gpu_dump_gmmu_pages(tegra_gpu *s, dma_addr_t pdb, bool big_pag
+             continue;
+         }
+ 
+-        void* databuf = dma_memory_map(&address_space_memory, ptr, &tmplen_in, DMA_DIRECTION_TO_DEVICE, MEMTXATTRS_UNSPECIFIED);
++        void* databuf = dma_memory_map(&s->dma_as, ptr, &tmplen_in, DMA_DIRECTION_TO_DEVICE, MEMTXATTRS_UNSPECIFIED);
+ 
+         if (databuf) {
+             qemu_log_mask(LOG_GUEST_ERROR, "tegra_gpu_dump_gmmu_pages: Dumping gva 0x%" PRIX64 ":\n", gva + i);
+             tegra_gpu_log_hexdump("tegra_gpu_dump_gmmu_pages", databuf, databuf_size);
+ 
+-            dma_memory_unmap(&address_space_memory, databuf, databuf_size, DMA_DIRECTION_TO_DEVICE, databuf_size);
++            dma_memory_unmap(&s->dma_as, databuf, databuf_size, DMA_DIRECTION_TO_DEVICE, databuf_size);
+         }
+         else {
+             qemu_log_mask(LOG_GUEST_ERROR, "tegra_gpu_dump_gmmu_pages: dma_memory_map(0x%" PRIX64 ") failed.\n", ptr);
+@@ -250,7 +276,7 @@ static MemTxResult tegra_gpu_rw_gmmu(tegra_gpu *s,
+         if (res != MEMTX_OK) return res;
+     }
+ 
+-    res = dma_memory_rw(&address_space_memory, (*ptr) | ((*gva_tmp) & 0xFFF),
++    res = dma_memory_rw(&s->dma_as, (*ptr) | ((*gva_tmp) & 0xFFF),
+                           data, size,
+                           dir,
+                           MEMTXATTRS_UNSPECIFIED);
+@@ -437,7 +463,7 @@ static void tegra_gpu_process_gpfifo(tegra_gpu *s, uint32_t channel_id, uint32_t
+         uint32_t *gp_base = &inst[18]; // ram_fc_gp_base/ram_fc_gp_base_hi_w
+         uint32_t *page_dir_base = &inst[128]; // ram_in_page_dir_base_lo_w/ram_in_page_dir_base_hi_w
+ 
+-        if (dma_memory_read(&address_space_memory, inst_ptr,
++        if (dma_memory_read(&s->dma_as, inst_ptr,
+                             inst, sizeof(inst),
+                             MEMTXATTRS_UNSPECIFIED) == MEMTX_OK) {
+             dma_addr_t gpfifo_base = gp_base[0] & (0x1FFFFFFF << 3);
+@@ -467,6 +493,15 @@ static uint64_t tegra_gpu_priv_read(void *opaque, hwaddr offset,
+     tegra_gpu *s = opaque;
+     uint64_t ret = 0;
+ 
++    if (tegra_gpu_bar1_virtual(s, offset)) {
++        dma_addr_t pa;
++
++        if (tegra_gpu_bar1_translate(s, offset - GPU_BAR1_OFFSET, IOMMU_RO, &pa)) {
++            dma_memory_read(&s->dma_as, pa, &ret, size, MEMTXATTRS_UNSPECIFIED);
++        }
++        return ret;
++    }
++
+     if (offset+size <= sizeof(s->regs))
+         ret = s->regs[offset/sizeof(uint32_t)] & ((1ULL<<size*8)-1);
+ 
+@@ -482,6 +517,15 @@ static void tegra_gpu_priv_write(void *opaque, hwaddr offset,
+ 
+     TRACE_WRITE(s->iomem.addr, offset, 0, value);
+ 
++    if (tegra_gpu_bar1_virtual(s, offset)) {
++        dma_addr_t pa;
++
++        if (tegra_gpu_bar1_translate(s, offset - GPU_BAR1_OFFSET, IOMMU_WO, &pa)) {
++            dma_memory_write(&s->dma_as, pa, &value, size, MEMTXATTRS_UNSPECIFIED);
++        }
++        return;
++    }
++
+     // NOTE: Mailbox-ret values for sizes below are dummy values, not the proper values from hardware.
+ 
+     if (offset+size <= sizeof(s->regs)) {
+@@ -518,6 +562,12 @@ static void tegra_gpu_priv_write(void *opaque, hwaddr offset,
+             s->regs[offset>>2] |= BIT(4);
+             s->regs[0x10A040>>2] = 0;
+         }
++        else if (offset == 0x137000) { // trim_sys_gpcpll_cfg: the PLL locks as soon as it is enabled
++            if (value & BIT(0))
++                s->regs[offset>>2] |= BIT(17);
++            else
++                s->regs[offset>>2] &= ~BIT(17);
++        }
+         else if (offset == 0x137014 && (value & BIT(30)))
+             s->regs[offset>>2] |= BIT(31);
+         else if (offset == 0x13701C && (value & BIT(31)))
+@@ -608,6 +658,9 @@ static void tegra_gpu_priv_realize(DeviceState *dev, Error **errp)
+ 
+     memory_region_init_io(&s->iomem, OBJECT(dev), &tegra_gpu_mem_ops, s,
+                           TYPE_TEGRA_GPU, sizeof(s->regs));
++    /* MC_SMMU_GPU_ASID; GPU DMA addresses are SMMU IOVAs. */
++    address_space_init(&s->dma_as, tegra_smmu_dma_region(qdev_get_machine(), 0xaac),
++                       "tegra.gpu-dma");
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 

@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Mon, 30 Nov 2026 02:55:24 +0900
+Subject: [PATCH] tegra/gpio: pull up the button and Joy-Con detect lines
+
+---
+ hw/arm/tegra2/tegrax1.c | 43 +++++++++++++++++++++++++++++++++++------
+ 1 file changed, 37 insertions(+), 6 deletions(-)
+
+diff --git a/hw/arm/tegra2/tegrax1.c b/hw/arm/tegra2/tegrax1.c
+index 9da577dcb2..9bd3beeabf 100644
+--- a/hw/arm/tegra2/tegrax1.c
++++ b/hw/arm/tegra2/tegrax1.c
+@@ -521,6 +521,30 @@ static void load_memory_images(MachineState *machine)
+     }
+ }
+ 
++/* Switch buttons and Joy-Con detect lines are active low with pull-ups. */
++static void tegrax1_set_gpio_pullups(void *gpio)
++{
++    static const struct {
++        int bank, port;
++        uint8_t pins;
++    } pullups[] = {
++        { 1, 0, 1 << 6 },             /* E6: left Joy-Con detect */
++        { 1, 3, 1 << 6 },             /* H6: right Joy-Con detect */
++        { 5, 3, (1 << 6) | (1 << 7) }, /* X6, X7: volume up, volume down */
++        { 6, 0, 1 << 1 },             /* Y1: home */
++    };
++
++    for (int i = 0; i < ARRAY_SIZE(pullups); i++) {
++        g_autofree char *name = g_strdup_printf("reset-value-bank%d-port%d",
++                                                pullups[i].bank, pullups[i].port);
++
++        if (!object_property_get_int(OBJECT(gpio), name, &error_abort)) {
++            object_property_set_int(OBJECT(gpio), name, pullups[i].pins,
++                                    &error_abort);
++        }
++    }
++}
++
+ static void* tegra_init_sdmmc(int index, hwaddr base, qemu_irq irq, bool emmc, uint32_t bootpartsize, void** vendor_dev)
+ {
+     DeviceState *carddev;
+@@ -928,12 +952,19 @@ static void __tegrax1_init(MachineState *machine)
+     sysbus_connect_irq(s, 1, DIRQ(INT_FLOW_RSM_COP));
+ 
+     /* GPIO controllers */
+-    tegra_gpios_dev = sysbus_create_varargs("tegra.gpio", TEGRA_GPIO_BASE,
+-                                            DIRQ(INT_GPIO1), DIRQ(INT_GPIO2),
+-                                            DIRQ(INT_GPIO3), DIRQ(INT_GPIO4),
+-                                            DIRQ(INT_GPIO5), DIRQ(INT_GPIO6),
+-                                            DIRQ(INT_GPIO7), DIRQ(INT_GPIO8),
+-                                            NULL);
++    tegra_gpios_dev = qdev_new("tegra.gpio");
++    tegrax1_set_gpio_pullups(tegra_gpios_dev);
++    s = SYS_BUS_DEVICE(tegra_gpios_dev);
++    sysbus_realize_and_unref(s, &error_fatal);
++    sysbus_mmio_map(s, 0, TEGRA_GPIO_BASE);
++    sysbus_connect_irq(s, 0, DIRQ(INT_GPIO1));
++    sysbus_connect_irq(s, 1, DIRQ(INT_GPIO2));
++    sysbus_connect_irq(s, 2, DIRQ(INT_GPIO3));
++    sysbus_connect_irq(s, 3, DIRQ(INT_GPIO4));
++    sysbus_connect_irq(s, 4, DIRQ(INT_GPIO5));
++    sysbus_connect_irq(s, 5, DIRQ(INT_GPIO6));
++    sysbus_connect_irq(s, 6, DIRQ(INT_GPIO7));
++    sysbus_connect_irq(s, 7, DIRQ(INT_GPIO8));
+ 
+     /* Power managment controller */
+     tegra_pmc_dev = tegra_init_obj_simple(TEGRA_PMC_BASE, NULL, "tegra.pmc", true);

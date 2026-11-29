@@ -1,0 +1,243 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Mon, 30 Nov 2026 02:55:24 +0900
+Subject: [PATCH] tegra/atomics: add the T210 ATOMICS block
+
+---
+ hw/arm/tegra2/apb/atomics/atomics.c | 200 ++++++++++++++++++++++++++++
+ hw/arm/tegra2/meson.build           |   1 +
+ hw/arm/tegra2/tegrax1.c             |   2 +
+ 3 files changed, 203 insertions(+)
+ create mode 100644 hw/arm/tegra2/apb/atomics/atomics.c
+
+diff --git a/hw/arm/tegra2/apb/atomics/atomics.c b/hw/arm/tegra2/apb/atomics/atomics.c
+new file mode 100644
+index 0000000000..a300275e7b
+--- /dev/null
++++ b/hw/arm/tegra2/apb/atomics/atomics.c
+@@ -0,0 +1,200 @@
++/*
++ * NVIDIA Tegra X1 ATOMICS block.
++ *
++ *  This program is free software; you can redistribute it and/or modify it
++ *  under the terms of the GNU General Public License as published by the
++ *  Free Software Foundation; either version 2 of the License, or
++ *  (at your option) any later version.
++ */
++
++#include "tegra_common.h"
++#include "hw/core/sysbus.h"
++#include "migration/vmstate.h"
++#include "qemu/log.h"
++
++#define TYPE_TEGRA_ATOMICS "tegra.atomics"
++OBJECT_DECLARE_SIMPLE_TYPE(TegraAtomicsState, TEGRA_ATOMICS)
++
++#define ATOMICS_SIZE     0x2000
++#define ATOMICS_ENTRIES  128
++#define ATOMICS_BANKS    2
++
++/* Register layout and commands follow libtegra (TRM 7.4), which is not public. */
++enum {
++    CMD_EXCHANGE,
++    CMD_COMPARE_EXCHANGE,
++    CMD_INCREMENT,
++    CMD_DECREMENT,
++    CMD_GET,
++    CMD_PUT,
++    CMD_TEST_AND_SET,
++    CMD_TEST_AND_CLEAR,
++    CMD_TEST_AND_INVERT,
++};
++
++typedef struct {
++    uint32_t setup_v[ATOMICS_ENTRIES];
++    uint32_t setup_c[ATOMICS_ENTRIES];
++    uint32_t result[ATOMICS_ENTRIES];
++} TegraAtomicsBank;
++
++struct TegraAtomicsState {
++    SysBusDevice parent_obj;
++    MemoryRegion iomem;
++    TegraAtomicsBank bank[ATOMICS_BANKS];
++    uint32_t value[ATOMICS_ENTRIES];
++};
++
++static void tegra_atomics_trigger(TegraAtomicsState *s, TegraAtomicsBank *b,
++                                  uint32_t trigger)
++{
++    unsigned id = extract32(trigger, 16, 7);
++    uint32_t old = s->value[id];
++    uint32_t v = b->setup_v[id];
++
++    switch (extract32(trigger, 0, 4)) {
++    case CMD_EXCHANGE:
++        s->value[id] = v;
++        break;
++    case CMD_COMPARE_EXCHANGE:
++        if (old == b->setup_c[id]) {
++            s->value[id] = v;
++        }
++        break;
++    case CMD_INCREMENT:
++        s->value[id] = old + 1;
++        break;
++    case CMD_DECREMENT:
++        s->value[id] = old - 1;
++        break;
++    case CMD_GET:
++        break;
++    case CMD_PUT:
++        s->value[id] = v;
++        break;
++    case CMD_TEST_AND_SET:
++        s->value[id] = old | v;
++        break;
++    case CMD_TEST_AND_CLEAR:
++        s->value[id] = old & ~v;
++        break;
++    case CMD_TEST_AND_INVERT:
++        s->value[id] = old ^ v;
++        break;
++    default:
++        qemu_log_mask(LOG_GUEST_ERROR, "tegra.atomics: bad trigger 0x%x\n",
++                      trigger);
++        return;
++    }
++    b->result[id] = old;
++}
++
++static uint32_t *tegra_atomics_reg(TegraAtomicsState *s, hwaddr offset,
++                                   TegraAtomicsBank **bank)
++{
++    unsigned n = offset >= 0x1000;
++    TegraAtomicsBank *b = &s->bank[n];
++    hwaddr off = offset - n * 0x1000 + (n ? 0x400 : 0);
++    unsigned id = (off & 0x3ff) >> 2;
++
++    *bank = b;
++    switch (off & ~0x3ffULL) {
++    case 0x400:
++        return &b->setup_v[id];
++    case 0x800:
++        return &b->setup_c[id];
++    case 0xc00:
++        return &b->result[id];
++    }
++    return NULL;
++}
++
++static uint64_t tegra_atomics_read(void *opaque, hwaddr offset, unsigned size)
++{
++    TegraAtomicsState *s = opaque;
++    TegraAtomicsBank *b;
++    uint32_t *reg = tegra_atomics_reg(s, offset, &b);
++
++    return reg ? *reg : 0;
++}
++
++static void tegra_atomics_write(void *opaque, hwaddr offset, uint64_t value,
++                                unsigned size)
++{
++    TegraAtomicsState *s = opaque;
++    TegraAtomicsBank *b;
++    uint32_t *reg;
++
++    if (offset == 0x0 || offset == 0x4) {
++        tegra_atomics_trigger(s, &s->bank[offset >> 2], value);
++        return;
++    }
++    reg = tegra_atomics_reg(s, offset, &b);
++    if (reg && reg != &b->result[(offset & 0x3ff) >> 2]) {
++        *reg = value;
++    }
++}
++
++static const MemoryRegionOps tegra_atomics_ops = {
++    .read = tegra_atomics_read,
++    .write = tegra_atomics_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 4,
++    .valid.max_access_size = 4,
++};
++
++static void tegra_atomics_reset(DeviceState *dev)
++{
++    TegraAtomicsState *s = TEGRA_ATOMICS(dev);
++
++    memset(s->bank, 0, sizeof(s->bank));
++    memset(s->value, 0, sizeof(s->value));
++}
++
++static void tegra_atomics_realize(DeviceState *dev, Error **errp)
++{
++    TegraAtomicsState *s = TEGRA_ATOMICS(dev);
++
++    memory_region_init_io(&s->iomem, OBJECT(dev), &tegra_atomics_ops, s,
++                          TYPE_TEGRA_ATOMICS, ATOMICS_SIZE);
++    sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
++}
++
++static const VMStateDescription vmstate_tegra_atomics = {
++    .name = TYPE_TEGRA_ATOMICS,
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (const VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(value, TegraAtomicsState, ATOMICS_ENTRIES),
++        VMSTATE_UINT32_ARRAY(bank[0].setup_v, TegraAtomicsState, ATOMICS_ENTRIES),
++        VMSTATE_UINT32_ARRAY(bank[0].setup_c, TegraAtomicsState, ATOMICS_ENTRIES),
++        VMSTATE_UINT32_ARRAY(bank[0].result, TegraAtomicsState, ATOMICS_ENTRIES),
++        VMSTATE_UINT32_ARRAY(bank[1].setup_v, TegraAtomicsState, ATOMICS_ENTRIES),
++        VMSTATE_UINT32_ARRAY(bank[1].setup_c, TegraAtomicsState, ATOMICS_ENTRIES),
++        VMSTATE_UINT32_ARRAY(bank[1].result, TegraAtomicsState, ATOMICS_ENTRIES),
++        VMSTATE_END_OF_LIST()
++    }
++};
++
++static void tegra_atomics_class_init(ObjectClass *klass, const void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(klass);
++
++    dc->realize = tegra_atomics_realize;
++    dc->vmsd = &vmstate_tegra_atomics;
++    device_class_set_legacy_reset(dc, tegra_atomics_reset);
++}
++
++static const TypeInfo tegra_atomics_info = {
++    .name = TYPE_TEGRA_ATOMICS,
++    .parent = TYPE_SYS_BUS_DEVICE,
++    .instance_size = sizeof(TegraAtomicsState),
++    .class_init = tegra_atomics_class_init,
++};
++
++static void tegra_atomics_register_types(void)
++{
++    type_register_static(&tegra_atomics_info);
++}
++
++type_init(tegra_atomics_register_types)
+diff --git a/hw/arm/tegra2/meson.build b/hw/arm/tegra2/meson.build
+index 3930b88f02..e8e8472647 100644
+--- a/hw/arm/tegra2/meson.build
++++ b/hw/arm/tegra2/meson.build
+@@ -9,6 +9,7 @@ tegra2_ss.add(files(
+ 
+   'ppsb/arb_sema/arb_sema.c',
+   'ppsb/res_sema/res_sema.c',
++  'apb/atomics/atomics.c',
+   'ppsb/ictlr/arb_gnt_ictlr.c',
+   'ppsb/ictlr/ictlr.c',
+   'ppsb/apb_misc/apb_misc.c',
+diff --git a/hw/arm/tegra2/tegrax1.c b/hw/arm/tegra2/tegrax1.c
+index 327bf71e8f..f6ecaba76b 100644
+--- a/hw/arm/tegra2/tegrax1.c
++++ b/hw/arm/tegra2/tegrax1.c
+@@ -1462,6 +1462,8 @@ static void __tegrax1_init(MachineState *machine)
+                                                DIRQ(INT_SHR_SEM_OUTBOX_IBE),
+                                                NULL);
+ 
++    sysbus_create_simple("tegra.atomics", 0x70016000, NULL);
++
+     // Setup the tz-ppc devices.
+     int numppc = ARRAY_SIZE(tegra_tz_ppc_devs);
+     for (i=0; i<numppc; i++) {

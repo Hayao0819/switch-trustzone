@@ -22,6 +22,12 @@ TRUSTY_TREE=$PROJECT_ROOT/trusty/tree
 # Non-secure SHM for OP-TEE; Linux must keep it out of its memory map.
 OPTEE_SHMEM_BASE=0xF0000000
 OPTEE_SHMEM_SIZE=0x00200000
+# Downloads for the emulator and where emulator/fetch.sh unpacks them.
+EMULATOR_CACHE=$PROJECT_ROOT/emulator/build
+HEKATE_RELEASE=6.5.5
+HEKATE_RELEASE_DIR=$EMULATOR_CACHE/hekate-$HEKATE_RELEASE
+NOBLE_RELEASE=5.1.2
+NOBLE_RELEASE_DIR=$EMULATOR_CACHE/noble-$NOBLE_RELEASE
 
 # TZDRAM_SIZE must equal hekate's TZDRAM_SIZE_CFG. BL31_SIZE is fixed by tegra_def.h.
 readonly TZDRAM_BASE=0xFF800000 TZDRAM_SIZE=0x00800000 BL31_SIZE=0x40000

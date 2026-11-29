@@ -288,8 +288,23 @@
           default = bl31-trusty;
         };
 
+        # QEMU's build inputs build the emulator; tegra_qemu's SE model also links libgcrypt.
         devShells.default = pkgs.mkShell {
-          packages = codeTools ++ [ treefmtEval.config.build.wrapper ] ++ buildTools;
+          inputsFrom = [ pkgs.qemu ];
+          packages =
+            codeTools
+            ++ [ treefmtEval.config.build.wrapper ]
+            ++ buildTools
+            ++ [
+              pkgs.libgcrypt
+              pkgs.curl
+              pkgs.dosfstools
+              pkgs.e2fsprogs
+              pkgs.mtools
+              pkgs.p7zip
+              pkgs.unzip
+              pkgs.util-linux
+            ];
         };
 
         checks.formatting = treefmtEval.config.build.check self;

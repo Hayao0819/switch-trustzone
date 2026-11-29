@@ -15,6 +15,15 @@
 	path = optee/upstream
 	url = https://github.com/OP-TEE/optee_os.git
 	ignore = all
+[submodule "emulator/fork"]
+	path = emulator/fork
+	url = https://github.com/yellows8/tegra_qemu.git
+	branch = tegra
+	ignore = all
+[submodule "emulator/qemu"]
+	path = emulator/upstream
+	url = https://gitlab.com/qemu-project/qemu.git
+	ignore = all
 [submodule "optee/linux/kernel-4.9"]
 	path = optee/linux/kernel-4.9
 	url = https://github.com/theofficialgman/switch-l4t-kernel-4.9.git

@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Mon, 30 Nov 2026 02:55:24 +0900
+Subject: [PATCH] tegra/res_sema: handle writes to SHRD_SMP_SET
+
+---
+ hw/arm/tegra2/ppsb/res_sema/res_sema.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/hw/arm/tegra2/ppsb/res_sema/res_sema.c b/hw/arm/tegra2/ppsb/res_sema/res_sema.c
+index 44d28c03bd..965aa84d15 100644
+--- a/hw/arm/tegra2/ppsb/res_sema/res_sema.c
++++ b/hw/arm/tegra2/ppsb/res_sema/res_sema.c
+@@ -134,7 +134,7 @@ static void tegra_res_sema_priv_write(void *opaque, hwaddr offset,
+     cpu_id = current_cpu->cpu_index;
+ 
+     switch (offset) {
+-    case RES_SEMA_SHRD_SMP_STA_OFFSET:
++    case RES_SEMA_SHRD_SMP_SET_OFFSET:
+         TRACE_WRITE(s->iomem.addr, offset, s->res_sema_shrd_smp_sta.reg32, value);
+         s->res_sema_shrd_smp_sta.reg32 |= value;
+         break;

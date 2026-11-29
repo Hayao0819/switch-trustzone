@@ -1,0 +1,218 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Mon, 30 Nov 2026 02:55:25 +0900
+Subject: [PATCH] tegra/dc: read windows through the SMMU
+
+---
+ hw/arm/tegra2/ahb/host1x/modules/dc/dc.c     | 15 ++++
+ hw/arm/tegra2/ahb/host1x/modules/dc/window.c | 79 +++++++++-----------
+ hw/arm/tegra2/ahb/host1x/modules/dc/window.h |  3 +
+ hw/arm/tegra2/tegrax1.c                      |  1 +
+ 4 files changed, 55 insertions(+), 43 deletions(-)
+
+diff --git a/hw/arm/tegra2/ahb/host1x/modules/dc/dc.c b/hw/arm/tegra2/ahb/host1x/modules/dc/dc.c
+index 8df30b0e05..c68b1444cb 100644
+--- a/hw/arm/tegra2/ahb/host1x/modules/dc/dc.c
++++ b/hw/arm/tegra2/ahb/host1x/modules/dc/dc.c
+@@ -27,6 +27,7 @@
+ 
+ #include "registers/dc.h"
+ #include "window.h"
++#include "devices.h"
+ 
+ #include "host1x_module.h"
+ #include "host1x_syncpts.h"
+@@ -75,6 +76,8 @@ typedef struct tegra_dc_state {
+ 
+     uint8_t disp_refresh_rate;
+     ptimer_state *ptimer;
++    uint32_t smmu_asid_reg;
++    AddressSpace dma_as;
+ } tegra_dc;
+ 
+ static uint64_t tegra_dc_priv_read(void *opaque, hwaddr offset,
+@@ -408,6 +411,8 @@ static void tegra_dc_compose_window(QemuConsole *console, display_window *win, i
+     if (!win->regs_active.win_options.win_enable || !win->surface)
+         return;
+ 
++    refresh_window(win);
++
+     int x = win->regs_active.win_position.h_position;
+     int y = win->regs_active.win_position.v_position;
+     int width = win->regs_active.win_size.h_size;
+@@ -553,6 +558,14 @@ static void tegra_dc_priv_realize(DeviceState *dev, Error **errp)
+     init_window(&s->win_c, WIN_C_CAPS);
+     init_window(&s->win_d, WIN_C_CAPS);
+     init_window(&s->win_t, WIN_C_CAPS);
++    address_space_init(&s->dma_as,
++                       tegra_smmu_dma_region(qdev_get_machine(), s->smmu_asid_reg),
++                       "tegra.dc-dma");
++    s->win_a.dma_as = &s->dma_as;
++    s->win_b.dma_as = &s->dma_as;
++    s->win_c.dma_as = &s->dma_as;
++    s->win_d.dma_as = &s->dma_as;
++    s->win_t.dma_as = &s->dma_as;
+ 
+     s->ptimer = ptimer_init(tegra_dc_vblank, s, PTIMER_POLICY_CONTINUOUS_TRIGGER);
+     ptimer_transaction_begin(s->ptimer);
+@@ -572,6 +585,8 @@ static const Property tegra_dc_properties[] = {
+     DEFINE_PROP_INT32("rotate",  tegra_dc, rotate, 0),
+     DEFINE_PROP_UINT8("refresh_rate", tegra_dc, disp_refresh_rate, 60),
+     DEFINE_PROP_UINT8("class_id", tegra_dc, module.class_id, 0x70),
++    /* MC_SMMU_DC_ASID; DC B uses MC_SMMU_DCB_ASID (0x244). */
++    DEFINE_PROP_UINT32("smmu-asid-reg", tegra_dc, smmu_asid_reg, 0x240),
+ };
+ 
+ static void tegra_dc_class_init(ObjectClass *klass, const void *data)
+diff --git a/hw/arm/tegra2/ahb/host1x/modules/dc/window.c b/hw/arm/tegra2/ahb/host1x/modules/dc/window.c
+index 61bce22578..ca69ec53ad 100644
+--- a/hw/arm/tegra2/ahb/host1x/modules/dc/window.c
++++ b/hw/arm/tegra2/ahb/host1x/modules/dc/window.c
+@@ -18,7 +18,6 @@
+  */
+ 
+ #include "tegra_common.h"
+-#include "system/physmem.h"
+ 
+ #include "system/memory.h"
+ #include "ui/console.h"
+@@ -29,6 +28,7 @@
+ #include "registers/horizontal_filtering.h"
+ #include "registers/vertical_filtering.h"
+ #include "window.h"
++#include "devices.h"
+ 
+ #include "host1x_priv.h"
+ 
+@@ -168,49 +168,27 @@ uint32_t read_window(display_window *win, uint32_t offset, int st)
+     return 0;
+ }
+ 
+-static void qemu_unmap_displaysurface_guestmem(pixman_image_t *image,
+-                                               void *unused)
++static void free_surface_data(pixman_image_t *image, void *data)
+ {
+-    void *data = pixman_image_get_data(image);
+-    uint32_t size = pixman_image_get_stride(image) *
+-        pixman_image_get_height(image);
+-    physical_memory_unmap(data, size, 0, 0);
++    g_free(data);
+ }
+ 
+-static DisplaySurface *
+-qemu_create_displaysurface_guestmem(int width, int height,
+-                                    pixman_format_code_t format,
+-                                    int linesize, uint64_t addr)
++/* Read through the SMMU on every refresh; the guest may remap the IOVA later. */
++static void update_window_surface(display_window *win)
+ {
+-    DisplaySurface *surface;
+-    hwaddr size;
++    uint32_t starting_address = 0;
++    int format = tegra_dc_to_pixman(win->regs_active.win_color_depth.color_depth);
++    int width = win->regs_active.win_size.h_size;
++    int height = win->regs_active.win_size.v_size;
++    int linesize = win->regs_active.win_line_stride.line_stride;
+     void *data;
+ 
+-    if (linesize == 0) {
+-        linesize = width * PIXMAN_FORMAT_BPP(format) / 8;
+-    }
++    qemu_free_displaysurface(win->surface);
++    win->surface = NULL;
+ 
+-    size = (hwaddr)linesize * height;
+-    data = physical_memory_map(addr, &size, 0);
+-    if (size != (hwaddr)linesize * height) {
+-        physical_memory_unmap(data, size, 0, 0);
+-        return NULL;
++    if (format == -1 || width == 0 || height == 0) {
++        return;
+     }
+-    if (data == NULL) return NULL;
+-
+-    surface = qemu_create_displaysurface_from
+-        (width, height, format, linesize, data);
+-    pixman_image_set_destroy_function
+-        (surface->image, qemu_unmap_displaysurface_guestmem, NULL);
+-
+-    return surface;
+-}
+-
+-static void update_window_surface(display_window *win)
+-{
+-    uint32_t starting_address = 0;
+-
+-    if (tegra_dc_to_pixman(win->regs_active.win_color_depth.color_depth) == -1) return;
+ 
+     starting_address += win->regs_active.winbuf_start_addr.reg32;
+ 
+@@ -221,14 +199,29 @@ static void update_window_surface(display_window *win)
+ 
+     starting_address += win->regs_active.winbuf_addr_h_offset.reg32;
+ 
+-    qemu_free_displaysurface(win->surface);
++    if (linesize == 0) {
++        linesize = width * PIXMAN_FORMAT_BPP(format) / 8;
++    }
++    win->iova = starting_address;
++    data = g_malloc0((size_t)linesize * height);
++    win->surface = qemu_create_displaysurface_from(width, height, format,
++                                                   linesize, data);
++    pixman_image_set_destroy_function(win->surface->image, free_surface_data,
++                                      data);
++}
+ 
+-    win->surface = qemu_create_displaysurface_guestmem(
+-            win->regs_active.win_size.h_size,
+-            win->regs_active.win_size.v_size,
+-tegra_dc_to_pixman(win->regs_active.win_color_depth.color_depth),
+-            win->regs_active.win_line_stride.line_stride,
+-            starting_address);
++void refresh_window(display_window *win)
++{
++    pixman_image_t *image;
++
++    if (!win->surface || !win->dma_as) {
++        return;
++    }
++    image = win->surface->image;
++    address_space_read(win->dma_as, win->iova, MEMTXATTRS_UNSPECIFIED,
++                       pixman_image_get_data(image),
++                       (hwaddr)pixman_image_get_stride(image) *
++                       pixman_image_get_height(image));
+ }
+ 
+ void write_window(display_window *win, uint32_t offset, uint32_t value, int st)
+diff --git a/hw/arm/tegra2/ahb/host1x/modules/dc/window.h b/hw/arm/tegra2/ahb/host1x/modules/dc/window.h
+index 950373fd7b..c3ca655414 100644
+--- a/hw/arm/tegra2/ahb/host1x/modules/dc/window.h
++++ b/hw/arm/tegra2/ahb/host1x/modules/dc/window.h
+@@ -45,6 +45,8 @@ typedef struct display_window {
+     win_common_regs regs_active;
+     win_common_regs regs_assembly;
+     int caps;
++    AddressSpace *dma_as;
++    hwaddr iova;
+ } display_window;
+ 
+ void init_window(display_window *win, int caps);
+@@ -52,5 +54,6 @@ void reset_window(display_window *win);
+ uint32_t read_window(display_window *win, uint32_t offset, int st);
+ void write_window(display_window *win, uint32_t offset, uint32_t value, int st);
+ void latch_window_assembly(display_window *win);
++void refresh_window(display_window *win);
+ 
+ #endif // TEGRA_DC_WIN_H
+diff --git a/hw/arm/tegra2/tegrax1.c b/hw/arm/tegra2/tegrax1.c
+index 45643d160a..0c0ce31994 100644
+--- a/hw/arm/tegra2/tegrax1.c
++++ b/hw/arm/tegra2/tegrax1.c
+@@ -1374,6 +1374,7 @@ static void __tegrax1_init(MachineState *machine)
+     tegra_dcb_dev = qdev_new("tegra.dc");
+     s = SYS_BUS_DEVICE(tegra_dcb_dev);
+     qdev_prop_set_uint8(DEVICE(tegra_dcb_dev), "class_id", 0x71);
++    qdev_prop_set_uint32(DEVICE(tegra_dcb_dev), "smmu-asid-reg", 0x244);
+     sysbus_realize_and_unref(s, &error_fatal);
+     sysbus_mmio_map(s, 0, TEGRA_DISPLAY2_BASE);
+     sysbus_connect_irq(s, 0, DIRQ(INT_DISPLAY_B_GENERAL));

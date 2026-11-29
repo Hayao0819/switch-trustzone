@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Sun, 29 Nov 2026 18:51:14 +0900
+Subject: [PATCH] hw/intc/arm_gic: replace the ITARGETSR targets instead of
+ ORing them
+
+---
+ hw/intc/arm_gic.c | 12 +-----------
+ 1 file changed, 1 insertion(+), 11 deletions(-)
+
+diff --git a/hw/intc/arm_gic.c b/hw/intc/arm_gic.c
+index dec96acd64..1acff2ea56 100644
+--- a/hw/intc/arm_gic.c
++++ b/hw/intc/arm_gic.c
+@@ -1425,20 +1425,10 @@ static void gic_dist_writeb(void *opaque, hwaddr offset,
+                 value = ALL_CPU_MASK;
+             }
+ 
+-            /* This register is banked per-cpu */
+-            int cm = 1 << cpu;
+-
+             /* Ignore Non-secure access of Group0 IRQ */
+             if (!(s->security_extn && !attrs.secure &&
+                 !GIC_DIST_TEST_GROUP(irq, 1 << cpu))) {
+-                value &= ALL_CPU_MASK;
+-
+-                if (value) { // NOTE: Not sure how to properly handle this.
+-                    GIC_DIST_SET_TARGET(irq, value);
+-                }
+-                else {
+-                    GIC_DIST_CLEAR_TARGET(irq, cm);
+-                }
++                s->irq_target[irq] = value & ALL_CPU_MASK;
+                 if (irq >= GIC_INTERNAL && s->irq_state[irq].pending) {
+                     /*
+                      * Changing the target of an interrupt that is currently

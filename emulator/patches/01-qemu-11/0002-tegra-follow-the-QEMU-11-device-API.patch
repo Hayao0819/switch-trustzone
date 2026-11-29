@@ -1,0 +1,2562 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Fri, 27 Nov 2026 16:13:31 +0900
+Subject: [PATCH] tegra: follow the QEMU 11 device API
+
+Move the includes to the renamed headers, take const class data and
+const property arrays without a terminator, register the machines
+per target, build the models in their own per-target source set, and
+follow the reworked audio, console, input, loader and physmem calls.
+---
+ hw/arm/tegra2/ahb/apb_dma/apb_dma.c           |  8 ++--
+ hw/arm/tegra2/ahb/avpcache/avpcache.c         |  4 +-
+ hw/arm/tegra2/ahb/bse/bse_remote.c            |  4 +-
+ hw/arm/tegra2/ahb/bse/bsea.c                  |  9 ++--
+ hw/arm/tegra2/ahb/bse/bsev.c                  |  9 ++--
+ hw/arm/tegra2/ahb/bse/dummy256.c              |  4 +-
+ hw/arm/tegra2/ahb/bse/dummy2k.c               |  4 +-
+ hw/arm/tegra2/ahb/bse/dummy4k.c               |  4 +-
+ hw/arm/tegra2/ahb/bse/dummy768.c              |  4 +-
+ hw/arm/tegra2/ahb/bse/frameid.c               |  4 +-
+ hw/arm/tegra2/ahb/bse/mbe.c                   |  4 +-
+ hw/arm/tegra2/ahb/bse/mce.c                   |  4 +-
+ hw/arm/tegra2/ahb/bse/sxe.c                   |  4 +-
+ hw/arm/tegra2/ahb/bse/tfe.c                   |  4 +-
+ hw/arm/tegra2/ahb/bse/vdma.c                  |  4 +-
+ hw/arm/tegra2/ahb/dma/ahb_dma.c               |  4 +-
+ hw/arm/tegra2/ahb/gizmo/gizmo.c               |  4 +-
+ hw/arm/tegra2/ahb/gpu/gpu.c                   |  6 +--
+ .../ahb/host1x/core/cdma/cmd_processor.c      |  2 +-
+ hw/arm/tegra2/ahb/host1x/core/syncpts/irqs.c  |  2 +-
+ hw/arm/tegra2/ahb/host1x/grhost.c             |  4 +-
+ hw/arm/tegra2/ahb/host1x/host1x_channel.c     |  8 +---
+ .../tegra2/ahb/host1x/include/host1x_cdma.h   |  2 +-
+ .../ahb/host1x/include/host1x_channel.h       |  2 +-
+ .../ahb/host1x/include/host1x_syncpts.h       |  2 +-
+ hw/arm/tegra2/ahb/host1x/modules/dc/dc.c      | 20 ++++-----
+ hw/arm/tegra2/ahb/host1x/modules/dc/window.c  |  9 ++--
+ hw/arm/tegra2/ahb/host1x/modules/dsi/dsi.c    |  7 ++-
+ .../ahb/host1x/modules/dummy/dummy_host1x.c   |  7 ++-
+ .../tegra2/ahb/host1x/modules/gr2d/engine.c   |  4 +-
+ hw/arm/tegra2/ahb/host1x/modules/gr2d/gr2d.c  |  4 +-
+ .../ahb/host1x/modules/gr2d/gr2d_module.c     |  4 +-
+ .../ahb/host1x/modules/gr3d/gr3d_module.c     |  2 +-
+ .../tegra2/ahb/host1x/modules/host1x/host1x.c |  4 +-
+ hw/arm/tegra2/ahb/host1x/modules/tsec/tsec.c  | 12 ++---
+ hw/arm/tegra2/ahb/mselect/mselect.c           |  4 +-
+ hw/arm/tegra2/ahb/sb/sb.c                     | 22 ++++-----
+ hw/arm/tegra2/ahb/usb/usb.c                   |  2 +-
+ hw/arm/tegra2/ahb/usb/xusb.c                  |  2 +-
+ hw/arm/tegra2/apb/ape/ape.c                   | 45 +++++++++----------
+ hw/arm/tegra2/apb/dvfs/dvfs.c                 |  4 +-
+ hw/arm/tegra2/apb/fuse/fuse.c                 |  6 +--
+ hw/arm/tegra2/apb/hda/hda.c                   |  4 +-
+ hw/arm/tegra2/apb/i2c/i2c.c                   |  9 ++--
+ hw/arm/tegra2/apb/i2c/i2c.h                   |  2 +-
+ hw/arm/tegra2/apb/mipical/mipical.c           |  4 +-
+ hw/arm/tegra2/apb/pinmuxaux/pinmuxaux.c       |  4 +-
+ hw/arm/tegra2/apb/pmc/pmc.c                   | 14 +++---
+ hw/arm/tegra2/apb/rtc/rtc.c                   |  6 +--
+ hw/arm/tegra2/apb/sdmmcvendor/sdmmcvendor.c   |  4 +-
+ hw/arm/tegra2/apb/se/se.c                     | 11 +++--
+ hw/arm/tegra2/apb/spi/spi.c                   |  4 +-
+ hw/arm/tegra2/apb/sysctr/sysctr.c             |  4 +-
+ hw/arm/tegra2/apb/uart/uart.c                 |  4 +-
+ hw/arm/tegra2/axi/emc/emc.c                   |  4 +-
+ hw/arm/tegra2/axi/mc/mc.c                     |  7 ++-
+ hw/arm/tegra2/cpu/arm_op.c                    |  4 +-
+ hw/arm/tegra2/cpu/cop_mmu.c                   |  9 ++--
+ hw/arm/tegra2/cpu/halt.c                      |  2 +-
+ hw/arm/tegra2/cpu/reset.c                     |  6 +--
+ hw/arm/tegra2/devices.c                       |  4 +-
+ hw/arm/tegra2/dummyi2c/dummyi2c.c             |  2 +-
+ hw/arm/tegra2/dummyio/dummyio.c               |  7 ++-
+ hw/arm/tegra2/include/tegra_common.h          |  4 +-
+ hw/arm/tegra2/include/tegra_trace.h           |  2 +-
+ hw/arm/tegra2/irq_dispatcher.c                |  9 ++--
+ hw/arm/tegra2/meson.build                     |  7 ++-
+ hw/arm/tegra2/ppsb/apb_misc/apb_misc.c        |  7 ++-
+ hw/arm/tegra2/ppsb/arb_sema/arb_sema.c        |  4 +-
+ hw/arm/tegra2/ppsb/car/car.c                  |  8 ++--
+ hw/arm/tegra2/ppsb/evp/evp.c                  | 11 +++--
+ hw/arm/tegra2/ppsb/flow/flow.c                | 13 +++---
+ hw/arm/tegra2/ppsb/gpio/gpio.c                |  6 +--
+ hw/arm/tegra2/ppsb/ictlr/arb_gnt_ictlr.c      | 10 +----
+ hw/arm/tegra2/ppsb/ictlr/ictlr.c              |  7 ++-
+ hw/arm/tegra2/ppsb/pg/pg.c                    |  4 +-
+ hw/arm/tegra2/ppsb/res_sema/res_sema.c        |  4 +-
+ hw/arm/tegra2/ppsb/timer/timer.c              |  9 ++--
+ hw/arm/tegra2/ppsb/timer/timer_shared.c       |  6 +--
+ hw/arm/tegra2/ppsb/timer/timer_us.c           |  6 +--
+ hw/arm/tegra2/ppsb/timer/wdt.c                | 10 ++---
+ hw/arm/tegra2/remote/remote_io.c              |  2 +-
+ hw/arm/tegra2/remote/remote_iram.c            |  4 +-
+ hw/arm/tegra2/remote/remote_mem.c             |  4 +-
+ hw/arm/tegra2/tegra2.c                        | 33 +++++++-------
+ hw/arm/tegra2/tegrax1.c                       | 32 ++++++-------
+ hw/arm/tegra2/trace.c                         |  6 +--
+ hw/input/ftm3bd56.c                           | 10 ++---
+ hw/misc/fixedmem.c                            |  7 ++-
+ hw/misc/max77xpmic.c                          |  9 ++--
+ hw/rtc/max77x.c                               |  4 +-
+ hw/timer/arm_mptimer.c                        |  2 +-
+ include/hw/misc/fixedmem.h                    |  4 +-
+ target/arm/ptw.c                              |  2 +-
+ 94 files changed, 305 insertions(+), 324 deletions(-)
+
+diff --git a/hw/arm/tegra2/ahb/apb_dma/apb_dma.c b/hw/arm/tegra2/ahb/apb_dma/apb_dma.c
+index 2e0aa8a1ff..86077dec3e 100644
+--- a/hw/arm/tegra2/ahb/apb_dma/apb_dma.c
++++ b/hw/arm/tegra2/ahb/apb_dma/apb_dma.c
+@@ -20,9 +20,9 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
+-#include "exec/address-spaces.h"
+-#include "sysemu/dma.h"
++#include "hw/core/sysbus.h"
++#include "system/address-spaces.h"
++#include "system/dma.h"
+ #include "qemu/cutils.h"
+ #include "qemu/log.h"
+ 
+@@ -567,7 +567,7 @@ static void tegra_apb_dma_priv_realize(DeviceState *dev, Error **errp)
+         sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->channels[i].irq);
+ }
+ 
+-static void tegra_apb_dma_class_init(ObjectClass *klass, void *data)
++static void tegra_apb_dma_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/avpcache/avpcache.c b/hw/arm/tegra2/ahb/avpcache/avpcache.c
+index 038b21bd31..25fed9d3bc 100644
+--- a/hw/arm/tegra2/ahb/avpcache/avpcache.c
++++ b/hw/arm/tegra2/ahb/avpcache/avpcache.c
+@@ -21,7 +21,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "iomap.h"
+ #include "tegra_trace.h"
+@@ -106,7 +106,7 @@ static void tegra_avpcache_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_avpcache_class_init(ObjectClass *klass, void *data)
++static void tegra_avpcache_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/bse/bse_remote.c b/hw/arm/tegra2/ahb/bse/bse_remote.c
+index 447a07576f..f2b6aa5098 100644
+--- a/hw/arm/tegra2/ahb/bse/bse_remote.c
++++ b/hw/arm/tegra2/ahb/bse/bse_remote.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "clk_rst.h"
+ #include "remote_io.h"
+@@ -210,7 +210,7 @@ static void tegra_vde_bse_priv_reset(DeviceState *dev)
+     remote_io_watch_irq(s->iomem.addr, &s->irq_sxe);
+ }
+ 
+-static void bse_remote_remote_class_init(ObjectClass *klass, void *data)
++static void bse_remote_remote_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/bse/bsea.c b/hw/arm/tegra2/ahb/bse/bsea.c
+index 5df8121441..c5dba18f83 100644
+--- a/hw/arm/tegra2/ahb/bse/bsea.c
++++ b/hw/arm/tegra2/ahb/bse/bsea.c
+@@ -19,8 +19,8 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
+-#include "sysemu/dma.h"
++#include "hw/core/sysbus.h"
++#include "system/dma.h"
+ #include "crypto/aes.h"
+ 
+ #include "bse.h"
+@@ -483,15 +483,14 @@ static void tegra_bse_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->irq);
+ }
+ 
+-static Property tegra_bse_props[] = {
++static const Property tegra_bse_props[] = {
+     DEFINE_PROP_BOOL("key_sched_gen_supported", tegra_bse,
+                      has_key_sched_gen, true),
+     DEFINE_PROP_UINT8("hw_key_sched_length", tegra_bse,
+                       hw_key_sched_length, 80),
+-    DEFINE_PROP_END_OF_LIST()
+ };
+ 
+-static void tegra_bse_class_init(ObjectClass *klass, void *data)
++static void tegra_bse_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/bse/bsev.c b/hw/arm/tegra2/ahb/bse/bsev.c
+index 1b28675d3d..d24c73c1e1 100644
+--- a/hw/arm/tegra2/ahb/bse/bsev.c
++++ b/hw/arm/tegra2/ahb/bse/bsev.c
+@@ -19,8 +19,8 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
+-#include "sysemu/dma.h"
++#include "hw/core/sysbus.h"
++#include "system/dma.h"
+ #include "crypto/aes.h"
+ 
+ #include "devices.h"
+@@ -500,15 +500,14 @@ static void tegra_bse_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->irq);
+ }
+ 
+-static Property tegra_bse_props[] = {
++static const Property tegra_bse_props[] = {
+     DEFINE_PROP_BOOL("key_sched_gen_supported", tegra_bse,
+                      has_key_sched_gen, false),
+     DEFINE_PROP_UINT8("hw_key_sched_length", tegra_bse,
+                       hw_key_sched_length, 0),
+-    DEFINE_PROP_END_OF_LIST()
+ };
+ 
+-static void tegra_bse_class_init(ObjectClass *klass, void *data)
++static void tegra_bse_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/bse/dummy256.c b/hw/arm/tegra2/ahb/bse/dummy256.c
+index 3685dd4ea7..49debcc211 100644
+--- a/hw/arm/tegra2/ahb/bse/dummy256.c
++++ b/hw/arm/tegra2/ahb/bse/dummy256.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "clk_rst.h"
+ #include "tegra_trace.h"
+@@ -93,7 +93,7 @@ static void tegra_bse_dummy_priv_reset(DeviceState *dev)
+     }
+ }
+ 
+-static void tegra_bse_dummy_class_init(ObjectClass *klass, void *data)
++static void tegra_bse_dummy_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/bse/dummy2k.c b/hw/arm/tegra2/ahb/bse/dummy2k.c
+index e2da87e003..d66b0a4012 100644
+--- a/hw/arm/tegra2/ahb/bse/dummy2k.c
++++ b/hw/arm/tegra2/ahb/bse/dummy2k.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "clk_rst.h"
+ #include "tegra_trace.h"
+@@ -93,7 +93,7 @@ static void tegra_bse_dummy_priv_reset(DeviceState *dev)
+     }
+ }
+ 
+-static void tegra_bse_dummy_class_init(ObjectClass *klass, void *data)
++static void tegra_bse_dummy_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/bse/dummy4k.c b/hw/arm/tegra2/ahb/bse/dummy4k.c
+index a853f7e016..b6ec9ba97b 100644
+--- a/hw/arm/tegra2/ahb/bse/dummy4k.c
++++ b/hw/arm/tegra2/ahb/bse/dummy4k.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "clk_rst.h"
+ #include "tegra_trace.h"
+@@ -93,7 +93,7 @@ static void tegra_bse_dummy_priv_reset(DeviceState *dev)
+     }
+ }
+ 
+-static void tegra_bse_dummy_class_init(ObjectClass *klass, void *data)
++static void tegra_bse_dummy_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/bse/dummy768.c b/hw/arm/tegra2/ahb/bse/dummy768.c
+index 489be2285a..52017f8dd3 100644
+--- a/hw/arm/tegra2/ahb/bse/dummy768.c
++++ b/hw/arm/tegra2/ahb/bse/dummy768.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "clk_rst.h"
+ #include "tegra_trace.h"
+@@ -93,7 +93,7 @@ static void tegra_bse_dummy_priv_reset(DeviceState *dev)
+     }
+ }
+ 
+-static void tegra_bse_dummy_class_init(ObjectClass *klass, void *data)
++static void tegra_bse_dummy_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/bse/frameid.c b/hw/arm/tegra2/ahb/bse/frameid.c
+index bde4c0e04c..7fcedeb32a 100644
+--- a/hw/arm/tegra2/ahb/bse/frameid.c
++++ b/hw/arm/tegra2/ahb/bse/frameid.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "clk_rst.h"
+ #include "tegra_trace.h"
+@@ -250,7 +250,7 @@ static void tegra_vde_frameid_priv_reset(DeviceState *dev)
+     s->regs[191] = 0x00001AD0;
+ }
+ 
+-static void tegra_vde_frameid_class_init(ObjectClass *klass, void *data)
++static void tegra_vde_frameid_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/bse/mbe.c b/hw/arm/tegra2/ahb/bse/mbe.c
+index 87a748a76a..b254fd97a3 100644
+--- a/hw/arm/tegra2/ahb/bse/mbe.c
++++ b/hw/arm/tegra2/ahb/bse/mbe.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "clk_rst.h"
+ #include "tegra_trace.h"
+@@ -107,7 +107,7 @@ static void tegra_vde_mbe_priv_reset(DeviceState *dev)
+     s->regs[35] = 0x00000010;
+ }
+ 
+-static void tegra_vde_mbe_class_init(ObjectClass *klass, void *data)
++static void tegra_vde_mbe_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/bse/mce.c b/hw/arm/tegra2/ahb/bse/mce.c
+index 4be733feba..9e3c0d5009 100644
+--- a/hw/arm/tegra2/ahb/bse/mce.c
++++ b/hw/arm/tegra2/ahb/bse/mce.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "clk_rst.h"
+ #include "tegra_trace.h"
+@@ -105,7 +105,7 @@ static void tegra_vde_mce_priv_reset(DeviceState *dev)
+     s->regs[15] = 0x00000000;
+ }
+ 
+-static void tegra_vde_mce_class_init(ObjectClass *klass, void *data)
++static void tegra_vde_mce_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/bse/sxe.c b/hw/arm/tegra2/ahb/bse/sxe.c
+index 145d5dee5a..57c00ceb6b 100644
+--- a/hw/arm/tegra2/ahb/bse/sxe.c
++++ b/hw/arm/tegra2/ahb/bse/sxe.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "clk_rst.h"
+ #include "tegra_trace.h"
+@@ -114,7 +114,7 @@ static void tegra_vde_sxe_priv_reset(DeviceState *dev)
+     s->regs[51] = 0xFC000000;
+ }
+ 
+-static void tegra_vde_sxe_class_init(ObjectClass *klass, void *data)
++static void tegra_vde_sxe_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/bse/tfe.c b/hw/arm/tegra2/ahb/bse/tfe.c
+index 79fed09ded..189afe8ebf 100644
+--- a/hw/arm/tegra2/ahb/bse/tfe.c
++++ b/hw/arm/tegra2/ahb/bse/tfe.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "clk_rst.h"
+ #include "tegra_trace.h"
+@@ -114,7 +114,7 @@ static void tegra_vde_tfe_priv_reset(DeviceState *dev)
+     s->regs[43] = 0x00000000;
+ }
+ 
+-static void tegra_vde_tfe_class_init(ObjectClass *klass, void *data)
++static void tegra_vde_tfe_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/bse/vdma.c b/hw/arm/tegra2/ahb/bse/vdma.c
+index 1a3e3d1e2b..78913d49bf 100644
+--- a/hw/arm/tegra2/ahb/bse/vdma.c
++++ b/hw/arm/tegra2/ahb/bse/vdma.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "clk_rst.h"
+ #include "tegra_trace.h"
+@@ -107,7 +107,7 @@ static void tegra_vde_vdma_priv_reset(DeviceState *dev)
+     s->regs[35] = 0x00000010;
+ }
+ 
+-static void tegra_vde_vdma_class_init(ObjectClass *klass, void *data)
++static void tegra_vde_vdma_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/dma/ahb_dma.c b/hw/arm/tegra2/ahb/dma/ahb_dma.c
+index 3abd65311c..57023a7cd8 100644
+--- a/hw/arm/tegra2/ahb/dma/ahb_dma.c
++++ b/hw/arm/tegra2/ahb/dma/ahb_dma.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "ahb_dma.h"
+ #include "iomap.h"
+@@ -442,7 +442,7 @@ static void tegra_ahb_dma_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_ahb_dma_class_init(ObjectClass *klass, void *data)
++static void tegra_ahb_dma_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/gizmo/gizmo.c b/hw/arm/tegra2/ahb/gizmo/gizmo.c
+index ef6746e965..d2d06088ee 100644
+--- a/hw/arm/tegra2/ahb/gizmo/gizmo.c
++++ b/hw/arm/tegra2/ahb/gizmo/gizmo.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "gizmo.h"
+ #include "iomap.h"
+@@ -663,7 +663,7 @@ static void tegra_ahb_gizmo_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_ahb_gizmo_class_init(ObjectClass *klass, void *data)
++static void tegra_ahb_gizmo_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/gpu/gpu.c b/hw/arm/tegra2/ahb/gpu/gpu.c
+index 2f05a5331a..cd0dc55dea 100644
+--- a/hw/arm/tegra2/ahb/gpu/gpu.c
++++ b/hw/arm/tegra2/ahb/gpu/gpu.c
+@@ -26,8 +26,8 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
+-#include "sysemu/dma.h"
++#include "hw/core/sysbus.h"
++#include "system/dma.h"
+ #include "qemu/log.h"
+ #include "qemu/cutils.h"
+ 
+@@ -611,7 +611,7 @@ static void tegra_gpu_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_gpu_class_init(ObjectClass *klass, void *data)
++static void tegra_gpu_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/host1x/core/cdma/cmd_processor.c b/hw/arm/tegra2/ahb/host1x/core/cdma/cmd_processor.c
+index 6072740f95..f6ceefd56b 100644
+--- a/hw/arm/tegra2/ahb/host1x/core/cdma/cmd_processor.c
++++ b/hw/arm/tegra2/ahb/host1x/core/cdma/cmd_processor.c
+@@ -20,7 +20,7 @@
+ #include "tegra_common.h"
+ 
+ #include "qemu/main-loop.h"
+-#include "sysemu/dma.h"
++#include "system/dma.h"
+ 
+ #include "host1x_cdma.h"
+ #include "host1x_cmd_processor.h"
+diff --git a/hw/arm/tegra2/ahb/host1x/core/syncpts/irqs.c b/hw/arm/tegra2/ahb/host1x/core/syncpts/irqs.c
+index e1c8cc3b84..ad4d04f907 100644
+--- a/hw/arm/tegra2/ahb/host1x/core/syncpts/irqs.c
++++ b/hw/arm/tegra2/ahb/host1x/core/syncpts/irqs.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/hw.h"
++#include "hw/core/hw-error.h"
+ 
+ #include "host1x_syncpts.h"
+ #include "tegra_cpu.h"
+diff --git a/hw/arm/tegra2/ahb/host1x/grhost.c b/hw/arm/tegra2/ahb/host1x/grhost.c
+index 3bc3f9a551..59860a668b 100644
+--- a/hw/arm/tegra2/ahb/host1x/grhost.c
++++ b/hw/arm/tegra2/ahb/host1x/grhost.c
+@@ -21,7 +21,7 @@
+ 
+ #include "qapi/error.h"
+ #include "qemu/error-report.h"
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "devices.h"
+ #include "iomap.h"
+@@ -91,7 +91,7 @@ static void tegra_grhost_priv_reset(DeviceState *dev)
+     host1x_reset_modules_irqs();
+ }
+ 
+-static void tegra_grhost_class_init(ObjectClass *klass, void *data)
++static void tegra_grhost_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/host1x/host1x_channel.c b/hw/arm/tegra2/ahb/host1x/host1x_channel.c
+index 86b1623a78..94299ab425 100644
+--- a/hw/arm/tegra2/ahb/host1x/host1x_channel.c
++++ b/hw/arm/tegra2/ahb/host1x/host1x_channel.c
+@@ -710,15 +710,9 @@ static void tegra_host1x_channel_realize(DeviceState *dev, Error **errp)
+     s->fifo = host1x_fifo_create(32);
+ }
+ 
+-static Property tegra_host1x_channel_properties[] = {
+-    DEFINE_PROP_END_OF_LIST(),
+-};
+-
+-static void tegra_host1x_channel_class_init(ObjectClass *klass, void *data)
++static void tegra_host1x_channel_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+-
+-    device_class_set_props(dc, tegra_host1x_channel_properties);
+     dc->vmsd = &vmstate_tegra_host1x_channel;
+     dc->realize = tegra_host1x_channel_realize;
+     device_class_set_legacy_reset(dc, tegra_host1x_channel_priv_reset);
+diff --git a/hw/arm/tegra2/ahb/host1x/include/host1x_cdma.h b/hw/arm/tegra2/ahb/host1x/include/host1x_cdma.h
+index 3d98fdd85a..f5b962c6af 100644
+--- a/hw/arm/tegra2/ahb/host1x/include/host1x_cdma.h
++++ b/hw/arm/tegra2/ahb/host1x/include/host1x_cdma.h
+@@ -23,7 +23,7 @@
+ #include "tegra_common.h"
+ 
+ #include "qemu/thread.h"
+-#include "sysemu/dma.h"
++#include "system/dma.h"
+ 
+ #include "host1x_syncpts.h"
+ 
+diff --git a/hw/arm/tegra2/ahb/host1x/include/host1x_channel.h b/hw/arm/tegra2/ahb/host1x/include/host1x_channel.h
+index 63786a3e58..b35e25aeb6 100644
+--- a/hw/arm/tegra2/ahb/host1x/include/host1x_channel.h
++++ b/hw/arm/tegra2/ahb/host1x/include/host1x_channel.h
+@@ -24,7 +24,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "host1x_cdma.h"
+ 
+diff --git a/hw/arm/tegra2/ahb/host1x/include/host1x_syncpts.h b/hw/arm/tegra2/ahb/host1x/include/host1x_syncpts.h
+index dcded78f6d..0e41c8462e 100644
+--- a/hw/arm/tegra2/ahb/host1x/include/host1x_syncpts.h
++++ b/hw/arm/tegra2/ahb/host1x/include/host1x_syncpts.h
+@@ -26,7 +26,7 @@
+ 
+ #include "qemu/queue.h"
+ #include "qemu/thread.h"
+-#include "hw/irq.h"
++#include "hw/core/irq.h"
+ 
+ #include "host1x_priv.h"
+ 
+diff --git a/hw/arm/tegra2/ahb/host1x/modules/dc/dc.c b/hw/arm/tegra2/ahb/host1x/modules/dc/dc.c
+index 452be6b02c..8df30b0e05 100644
+--- a/hw/arm/tegra2/ahb/host1x/modules/dc/dc.c
++++ b/hw/arm/tegra2/ahb/host1x/modules/dc/dc.c
+@@ -20,10 +20,10 @@
+ #include "tegra_common.h"
+ 
+ #include "qemu/main-loop.h"
+-#include "hw/ptimer.h"
+-#include "hw/sysbus.h"
++#include "hw/core/ptimer.h"
++#include "hw/core/sysbus.h"
+ #include "ui/console.h"
+-#include "sysemu/sysemu.h"
++#include "system/system.h"
+ 
+ #include "registers/dc.h"
+ #include "window.h"
+@@ -492,12 +492,12 @@ static uint32_t tegra_dc_module_read(struct host1x_module *module,
+ }
+ 
+ // NOTE: Blending is not handled.
+-static void tegra_dc_compose(void *opaque)
++static bool tegra_dc_compose(void *opaque)
+ {
+     tegra_dc *s = opaque;
+ 
+     if (s->dc.cmd_display_command.display_ctrl_mode == 0) {
+-        return;
++        return true;
+     }
+ 
+     int width = s->dc.disp_disp_active.h_disp_active;
+@@ -530,7 +530,8 @@ static void tegra_dc_compose(void *opaque)
+     tegra_dc_compose_window(s->console, &s->win_d, s->rotate);
+     tegra_dc_compose_window(s->console, &s->win_t, s->rotate);
+ 
+-    dpy_gfx_update(s->console, 0, 0, width, height);
++    qemu_console_update(s->console, 0, 0, width, height);
++    return true;
+ }
+ 
+ static const GraphicHwOps tegra_dc_ops = {
+@@ -562,19 +563,18 @@ static void tegra_dc_priv_realize(DeviceState *dev, Error **errp)
+     s->module.reg_read = tegra_dc_module_read;
+     register_host1x_bus_module(&s->module, s);
+ 
+-    s->console = graphic_console_init(DEVICE(dev), 0, &tegra_dc_ops, s);
++    s->console = qemu_graphic_console_create(DEVICE(dev), 0, &tegra_dc_ops, s);
+ }
+ 
+-static Property tegra_dc_properties[] = {
++static const Property tegra_dc_properties[] = {
+     DEFINE_PROP_UINT32("display_width",  tegra_dc, disp_width, 1366),
+     DEFINE_PROP_UINT32("display_height", tegra_dc, disp_height, 768),
+     DEFINE_PROP_INT32("rotate",  tegra_dc, rotate, 0),
+     DEFINE_PROP_UINT8("refresh_rate", tegra_dc, disp_refresh_rate, 60),
+     DEFINE_PROP_UINT8("class_id", tegra_dc, module.class_id, 0x70),
+-    DEFINE_PROP_END_OF_LIST(),
+ };
+ 
+-static void tegra_dc_class_init(ObjectClass *klass, void *data)
++static void tegra_dc_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/host1x/modules/dc/window.c b/hw/arm/tegra2/ahb/host1x/modules/dc/window.c
+index 0fb841e9e1..61bce22578 100644
+--- a/hw/arm/tegra2/ahb/host1x/modules/dc/window.c
++++ b/hw/arm/tegra2/ahb/host1x/modules/dc/window.c
+@@ -18,8 +18,9 @@
+  */
+ 
+ #include "tegra_common.h"
++#include "system/physmem.h"
+ 
+-#include "exec/memory.h"
++#include "system/memory.h"
+ #include "ui/console.h"
+ 
+ #include "registers/color_palette.h"
+@@ -173,7 +174,7 @@ static void qemu_unmap_displaysurface_guestmem(pixman_image_t *image,
+     void *data = pixman_image_get_data(image);
+     uint32_t size = pixman_image_get_stride(image) *
+         pixman_image_get_height(image);
+-    cpu_physical_memory_unmap(data, size, 0, 0);
++    physical_memory_unmap(data, size, 0, 0);
+ }
+ 
+ static DisplaySurface *
+@@ -190,9 +191,9 @@ qemu_create_displaysurface_guestmem(int width, int height,
+     }
+ 
+     size = (hwaddr)linesize * height;
+-    data = cpu_physical_memory_map(addr, &size, 0);
++    data = physical_memory_map(addr, &size, 0);
+     if (size != (hwaddr)linesize * height) {
+-        cpu_physical_memory_unmap(data, size, 0, 0);
++        physical_memory_unmap(data, size, 0, 0);
+         return NULL;
+     }
+     if (data == NULL) return NULL;
+diff --git a/hw/arm/tegra2/ahb/host1x/modules/dsi/dsi.c b/hw/arm/tegra2/ahb/host1x/modules/dsi/dsi.c
+index a70afc29b4..45f92dae76 100644
+--- a/hw/arm/tegra2/ahb/host1x/modules/dsi/dsi.c
++++ b/hw/arm/tegra2/ahb/host1x/modules/dsi/dsi.c
+@@ -21,7 +21,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "iomap.h"
+ #include "tegra_trace.h"
+@@ -130,12 +130,11 @@ static void tegra_dsi_priv_realize(DeviceState *dev, Error **errp)
+     register_host1x_bus_module(&s->module, s);
+ }
+ 
+-static Property tegra_dsi_properties[] = {
++static const Property tegra_dsi_properties[] = {
+     DEFINE_PROP_UINT8("class_id", tegra_dsi, module.class_id, 0x79),
+-    DEFINE_PROP_END_OF_LIST(),
+ };
+ 
+-static void tegra_dsi_class_init(ObjectClass *klass, void *data)
++static void tegra_dsi_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/host1x/modules/dummy/dummy_host1x.c b/hw/arm/tegra2/ahb/host1x/modules/dummy/dummy_host1x.c
+index d97b750dd7..fcc57beaa0 100644
+--- a/hw/arm/tegra2/ahb/host1x/modules/dummy/dummy_host1x.c
++++ b/hw/arm/tegra2/ahb/host1x/modules/dummy/dummy_host1x.c
+@@ -21,7 +21,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "iomap.h"
+ #include "tegra_trace.h"
+@@ -119,12 +119,11 @@ static void tegra_host1x_dummy_priv_realize(DeviceState *dev, Error **errp)
+     register_host1x_bus_module(&s->module, s);
+ }
+ 
+-static Property tegra_host1x_dummy_properties[] = {
++static const Property tegra_host1x_dummy_properties[] = {
+     DEFINE_PROP_UINT8("class_id", tegra_host1x_dummy, module.class_id, 0x0),
+-    DEFINE_PROP_END_OF_LIST(),
+ };
+ 
+-static void tegra_host1x_dummy_class_init(ObjectClass *klass, void *data)
++static void tegra_host1x_dummy_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/host1x/modules/gr2d/engine.c b/hw/arm/tegra2/ahb/host1x/modules/gr2d/engine.c
+index 6e4e5b7af2..d9e80ba04d 100644
+--- a/hw/arm/tegra2/ahb/host1x/modules/gr2d/engine.c
++++ b/hw/arm/tegra2/ahb/host1x/modules/gr2d/engine.c
+@@ -21,8 +21,8 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "sysemu/dma.h"
+-#include "hw/sysbus.h"
++#include "system/dma.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "../dc/registers/dc.h"
+ #include "gr2d.h"
+diff --git a/hw/arm/tegra2/ahb/host1x/modules/gr2d/gr2d.c b/hw/arm/tegra2/ahb/host1x/modules/gr2d/gr2d.c
+index e1ec4016fb..e4ae4f55d3 100644
+--- a/hw/arm/tegra2/ahb/host1x/modules/gr2d/gr2d.c
++++ b/hw/arm/tegra2/ahb/host1x/modules/gr2d/gr2d.c
+@@ -18,7 +18,7 @@
+  */
+ 
+ #include "tegra_common.h"
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "gr2d.h"
+ 
+@@ -300,7 +300,7 @@ static void tegra_gr2d_priv_realize(DeviceState *dev, Error **errp)
+     register_host1x_bus_module(&s->gr2d_sb_module[2], &s->regs);
+ }
+ 
+-static void tegra_gr2d_class_init(ObjectClass *klass, void *data)
++static void tegra_gr2d_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/host1x/modules/gr2d/gr2d_module.c b/hw/arm/tegra2/ahb/host1x/modules/gr2d/gr2d_module.c
+index 770e68b7d7..061f9cc6e2 100644
+--- a/hw/arm/tegra2/ahb/host1x/modules/gr2d/gr2d_module.c
++++ b/hw/arm/tegra2/ahb/host1x/modules/gr2d/gr2d_module.c
+@@ -19,8 +19,8 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
+-#include "sysemu/dma.h"
++#include "hw/core/sysbus.h"
++#include "system/dma.h"
+ 
+ #include "gr2d.h"
+ #include "host1x_syncpts.h"
+diff --git a/hw/arm/tegra2/ahb/host1x/modules/gr3d/gr3d_module.c b/hw/arm/tegra2/ahb/host1x/modules/gr3d/gr3d_module.c
+index d868142cc4..f83f8b2cd7 100644
+--- a/hw/arm/tegra2/ahb/host1x/modules/gr3d/gr3d_module.c
++++ b/hw/arm/tegra2/ahb/host1x/modules/gr3d/gr3d_module.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "host1x_module.h"
+ #include "host1x_syncpts.h"
+diff --git a/hw/arm/tegra2/ahb/host1x/modules/host1x/host1x.c b/hw/arm/tegra2/ahb/host1x/modules/host1x/host1x.c
+index 6285358dab..ba6a8308fd 100644
+--- a/hw/arm/tegra2/ahb/host1x/modules/host1x/host1x.c
++++ b/hw/arm/tegra2/ahb/host1x/modules/host1x/host1x.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "iomap.h"
+ 
+@@ -88,7 +88,7 @@ static void tegra_host1x_priv_realize(DeviceState *dev, Error **errp)
+     register_host1x_bus_module(&s->host1x_module, &s->regs);
+ }
+ 
+-static void tegra_host1x_class_init(ObjectClass *klass, void *data)
++static void tegra_host1x_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/host1x/modules/tsec/tsec.c b/hw/arm/tegra2/ahb/host1x/modules/tsec/tsec.c
+index 940f1ae78f..91e704d91e 100644
+--- a/hw/arm/tegra2/ahb/host1x/modules/tsec/tsec.c
++++ b/hw/arm/tegra2/ahb/host1x/modules/tsec/tsec.c
+@@ -20,14 +20,15 @@
+ // Based on tegra2 device code by digetx.
+ 
+ #include "tegra_common.h"
++#include "exec/tswap.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "crypto/secret_common.h"
+ #include "qapi/error.h"
+ #include "host1x_module.h"
+-#include "exec/address-spaces.h"
+-#include "sysemu/dma.h"
++#include "system/address-spaces.h"
++#include "system/dma.h"
+ #include "qemu/log.h"
+ #include "cpu.h"
+ 
+@@ -283,13 +284,12 @@ static void tegra_tsec_priv_realize(DeviceState *dev, Error **errp)
+     register_host1x_bus_module(&s->module, s);
+ }
+ 
+-static Property tegra_tsec_properties[] = {
++static const Property tegra_tsec_properties[] = {
+     DEFINE_PROP_UINT8("class_id", tegra_tsec, module.class_id, 0xE0),
+     DEFINE_PROP_INT32("engine", tegra_tsec, engine, TEGRA_TSEC_ENGINE_TSEC), \
+-    DEFINE_PROP_END_OF_LIST(),
+ };
+ 
+-static void tegra_tsec_class_init(ObjectClass *klass, void *data)
++static void tegra_tsec_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/mselect/mselect.c b/hw/arm/tegra2/ahb/mselect/mselect.c
+index 1268fb4748..1ab7de2805 100644
+--- a/hw/arm/tegra2/ahb/mselect/mselect.c
++++ b/hw/arm/tegra2/ahb/mselect/mselect.c
+@@ -23,7 +23,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "mselect.h"
+ 
+@@ -107,7 +107,7 @@ static void tegra_mselect_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_mselect_class_init(ObjectClass *klass, void *data)
++static void tegra_mselect_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/sb/sb.c b/hw/arm/tegra2/ahb/sb/sb.c
+index 0ed9f61b6d..22218de642 100644
+--- a/hw/arm/tegra2/ahb/sb/sb.c
++++ b/hw/arm/tegra2/ahb/sb/sb.c
+@@ -23,12 +23,12 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
+-#include "exec/address-spaces.h"
+-#include "hw/loader.h"
+-#include "sysemu/runstate.h"
+-#include "qapi/qmp/qdict.h"
+-#include "qapi/qmp/qnum.h"
++#include "hw/core/sysbus.h"
++#include "system/address-spaces.h"
++#include "hw/core/loader.h"
++#include "system/runstate.h"
++#include "qobject/qdict.h"
++#include "qobject/qnum.h"
+ #include "qapi/visitor.h"
+ #include "qemu/log.h"
+ #include "qemu/cutils.h"
+@@ -114,7 +114,7 @@ static void tegra_sb_priv_write(void *opaque, hwaddr offset,
+     if (offset == CSR_OFFSET) {
+         if ((csr_old & s->regs[CSR_OFFSET>>2]) ^ 0x10) { // PIROM_DISABLE is now set.
+             hwaddr addr = TEGRA_IROM_BASE + (s->regs[PIROM_START_OFFSET>>2] & ~0x7F);
+-            cpu_flush_icache_range(addr, TEGRA_IROM_BASE + TEGRA_IROM_SIZE - addr);
++            address_space_flush_icache_range(&address_space_memory, addr, TEGRA_IROM_BASE + TEGRA_IROM_SIZE - addr);
+             // The actual prot-reads are handled with the irom-read func below.
+         }
+     }
+@@ -143,7 +143,7 @@ static void tegra_ipatch_priv_write(void *opaque, hwaddr offset,
+      if (offset+size <= sizeof(s->ipatch_regs)) {
+          s->ipatch_regs[offset/sizeof(uint32_t)] = (s->ipatch_regs[offset/sizeof(uint32_t)] & ~((1ULL<<size*8)-1)) | value;
+ 
+-         cpu_flush_icache_range(TEGRA_IROM_BASE, TEGRA_IROM_SIZE);
++         address_space_flush_icache_range(&address_space_memory, TEGRA_IROM_BASE, TEGRA_IROM_SIZE);
+      }
+ }
+ 
+@@ -237,7 +237,7 @@ ssize_t tegra_sb_load_irom_file(void *opaque, const char *path)
+ {
+     tegra_sb *s = opaque;
+ 
+-    ssize_t size = get_image_size(path);
++    ssize_t size = get_image_size(path, NULL);
+     if (size > 0)
+         size = load_image_size(path, s->irom, sizeof(s->irom));
+     return size;
+@@ -258,7 +258,7 @@ void tegra_sb_priv_reset(DeviceState *dev, ShutdownCause cause)
+     memset(s->ipatch_regs, 0, sizeof(s->ipatch_regs));
+     s->regs[PIROM_START_OFFSET>>2] = PIROM_START_RESET;
+ 
+-    cpu_flush_icache_range(TEGRA_IROM_BASE, TEGRA_IROM_SIZE);
++    address_space_flush_icache_range(&address_space_memory, TEGRA_IROM_BASE, TEGRA_IROM_SIZE);
+ 
+     // Write the input prop reg values if needed.
+     if (cause != SHUTDOWN_CAUSE_GUEST_RESET) {
+@@ -319,7 +319,7 @@ static void tegra_sb_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->irom_iomem);
+ }
+ 
+-static void tegra_sb_class_init(ObjectClass *klass, void *data)
++static void tegra_sb_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/usb/usb.c b/hw/arm/tegra2/ahb/usb/usb.c
+index 76ff784818..98998bac6c 100644
+--- a/hw/arm/tegra2/ahb/usb/usb.c
++++ b/hw/arm/tegra2/ahb/usb/usb.c
+@@ -270,7 +270,7 @@ static void tegra_usb_priv_init(Object *obj)
+     sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->iomem_queue);
+ }
+ 
+-static void tegra_usb_class_init(ObjectClass *klass, void *data)
++static void tegra_usb_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ahb/usb/xusb.c b/hw/arm/tegra2/ahb/usb/xusb.c
+index 9cd4e31570..f92be08668 100644
+--- a/hw/arm/tegra2/ahb/usb/xusb.c
++++ b/hw/arm/tegra2/ahb/usb/xusb.c
+@@ -163,7 +163,7 @@ static void tegra_xusb_priv_init(Object *obj)
+     sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->iomem_device);
+ }
+ 
+-static void tegra_xusb_class_init(ObjectClass *klass, void *data)
++static void tegra_xusb_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/apb/ape/ape.c b/hw/arm/tegra2/apb/ape/ape.c
+index 368e8c1027..7815537508 100644
+--- a/hw/arm/tegra2/apb/ape/ape.c
++++ b/hw/arm/tegra2/apb/ape/ape.c
+@@ -21,11 +21,11 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
+-#include "hw/ptimer.h"
+-#include "audio/audio.h"
+-#include "exec/address-spaces.h"
+-#include "sysemu/dma.h"
++#include "hw/core/sysbus.h"
++#include "hw/core/ptimer.h"
++#include "qemu/audio.h"
++#include "system/address-spaces.h"
++#include "system/dma.h"
+ 
+ #include "qapi/error.h"
+ #include "qapi/qapi-commands.h"
+@@ -60,7 +60,7 @@ typedef struct tegra_ape_state {
+     qemu_irq irqs_dma[NUM_DMA_CHANNELS];
+     MemoryRegion iomem;
+ 
+-    QEMUSoundCard card;
++    AudioBackend *audio_be;
+     SWVoiceOut *voice_out;
+     SWVoiceIn *voice_in;
+ 
+@@ -164,9 +164,9 @@ static void tegra_ape_dma_process_channel(tegra_ape *s, size_t channel_id, bool
+                         transfer_size = copysize;
+                         if (databuf) {
+                             if (dmadir == DMA_DIRECTION_TO_DEVICE)
+-                                transfer_size = MIN(AUD_write(s->voice_out, &databuf[bufoff], copysize), copysize);
++                                transfer_size = MIN(audio_be_write(s->audio_be, s->voice_out, &databuf[bufoff], copysize), copysize);
+                             else
+-                                transfer_size = MIN(AUD_read(s->voice_in, &databuf[bufoff], copysize), copysize);
++                                transfer_size = MIN(audio_be_read(s->audio_be, s->voice_in, &databuf[bufoff], copysize), copysize);
+                         }
+ 
+                         if (chan_regs[0x30>>2] >= transfer_size) // TC_STATUS_0
+@@ -233,8 +233,8 @@ static void tegra_ape_update_aud_enable(tegra_ape *s)
+ 
+     if (!out_on && !in_on && enabled_channels) out_on = 1; // Processing DMA transfers requires either of the voices to be active, force-enable voice_out if there's any channels enabled which don't otherwise use the above FIFO dirs.
+ 
+-    AUD_set_active_out(s->voice_out, out_on);
+-    AUD_set_active_in(s->voice_in, in_on);
++    audio_be_set_active_out(s->audio_be, s->voice_out, out_on);
++    audio_be_set_active_in(s->audio_be, s->voice_in, in_on);
+ }
+ 
+ // DMA transfer has to be done from here in order to support CONTINUOUS mode.
+@@ -412,10 +412,10 @@ static void tegra_ape_init_voices(tegra_ape *s)
+     as.freq = 48000;
+     as.nchannels = 2;
+     as.fmt = AUDIO_FORMAT_S16;
+-    as.endianness = 0;
++    as.big_endian = false;
+ 
+-    s->voice_out = AUD_open_out(
+-        &s->card,
++    s->voice_out = audio_be_open_out(
++        s->audio_be,
+         s->voice_out,
+         "tegra.ape.out",
+         s,
+@@ -423,8 +423,8 @@ static void tegra_ape_init_voices(tegra_ape *s)
+         &as
+     );
+ 
+-    s->voice_in = AUD_open_in(
+-        &s->card,
++    s->voice_in = audio_be_open_in(
++        s->audio_be,
+         s->voice_in,
+         "tegra.ape.in",
+         s,
+@@ -441,7 +441,7 @@ static int tegra_ape_post_load(void *opaque, int version_id)
+ 
+     tegra_ape_update_aud_enable(s);
+ 
+-    tegra_ape_audio_out_callback(s, AUD_get_buffer_size_out(s->voice_out));
++    tegra_ape_audio_out_callback(s, audio_be_get_buffer_size_out(s->audio_be, s->voice_out));
+ 
+     return 0;
+ }
+@@ -463,21 +463,20 @@ static void tegra_ape_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ 
+     // Init audio card and the voices.
+-    if (!AUD_register_card("tegra.ape", &s->card, errp)) {
++    if (!audio_be_check(&s->audio_be, errp)) {
+         return;
+     }
+ 
+     tegra_ape_init_voices(s);
+-    AUD_set_active_out(s->voice_out, 0);
+-    AUD_set_active_in(s->voice_in, 0);
++    audio_be_set_active_out(s->audio_be, s->voice_out, 0);
++    audio_be_set_active_in(s->audio_be, s->voice_in, 0);
+ }
+ 
+-static Property tegra_ape_device_properties[] = {
+-    DEFINE_AUDIO_PROPERTIES(tegra_ape, card),
+-    DEFINE_PROP_END_OF_LIST(),
++static const Property tegra_ape_device_properties[] = {
++    DEFINE_AUDIO_PROPERTIES(tegra_ape, audio_be),
+ };
+ 
+-static void tegra_ape_class_init(ObjectClass *klass, void *data)
++static void tegra_ape_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/apb/dvfs/dvfs.c b/hw/arm/tegra2/apb/dvfs/dvfs.c
+index 1e6c863215..e053bc5dea 100644
+--- a/hw/arm/tegra2/apb/dvfs/dvfs.c
++++ b/hw/arm/tegra2/apb/dvfs/dvfs.c
+@@ -23,7 +23,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "iomap.h"
+ #include "tegra_trace.h"
+@@ -149,7 +149,7 @@ static void tegra_dvfs_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_dvfs_class_init(ObjectClass *klass, void *data)
++static void tegra_dvfs_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/apb/fuse/fuse.c b/hw/arm/tegra2/apb/fuse/fuse.c
+index 4045262d60..b3e3866cb2 100644
+--- a/hw/arm/tegra2/apb/fuse/fuse.c
++++ b/hw/arm/tegra2/apb/fuse/fuse.c
+@@ -20,8 +20,8 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
+-#include "sysemu/runstate.h"
++#include "hw/core/sysbus.h"
++#include "system/runstate.h"
+ 
+ #include "crypto/secret_common.h"
+ #include "qapi/error.h"
+@@ -1224,7 +1224,7 @@ static void tegra_fuse_priv_realize(DeviceState *dev, Error **errp)
+     memset(s->fuse_array, 0, sizeof(s->fuse_array));
+ }
+ 
+-static void tegra_fuse_class_init(ObjectClass *klass, void *data)
++static void tegra_fuse_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/apb/hda/hda.c b/hw/arm/tegra2/apb/hda/hda.c
+index e93a5672f1..b911c36e3f 100644
+--- a/hw/arm/tegra2/apb/hda/hda.c
++++ b/hw/arm/tegra2/apb/hda/hda.c
+@@ -21,7 +21,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "qapi/error.h"
+ #include "qapi/qapi-commands.h"
+@@ -123,7 +123,7 @@ static void tegra_hda_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_hda_class_init(ObjectClass *klass, void *data)
++static void tegra_hda_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/apb/i2c/i2c.c b/hw/arm/tegra2/apb/i2c/i2c.c
+index b5fd8a7215..aae022e7e2 100644
+--- a/hw/arm/tegra2/apb/i2c/i2c.c
++++ b/hw/arm/tegra2/apb/i2c/i2c.c
+@@ -21,8 +21,8 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/irq.h"
+-#include "hw/sysbus.h"
++#include "hw/core/irq.h"
++#include "hw/core/sysbus.h"
+ #include "qapi/error.h"
+ #include "hw/i2c/i2c.h"
+ 
+@@ -606,12 +606,11 @@ static const VMStateDescription tegra_i2c_vmstate = {
+     }
+ };
+ 
+-static Property tegra_i2c_props[] = {
++static const Property tegra_i2c_props[] = {
+     DEFINE_PROP_BOOL("is_dvc", TegraI2CState, is_dvc, false),
+-    DEFINE_PROP_END_OF_LIST()
+ };
+ 
+-static void tegra_i2c_class_init(ObjectClass *oc, void *data)
++static void tegra_i2c_class_init(ObjectClass *oc, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(oc);
+ 
+diff --git a/hw/arm/tegra2/apb/i2c/i2c.h b/hw/arm/tegra2/apb/i2c/i2c.h
+index 1348c4579a..eedbf5ffa4 100644
+--- a/hw/arm/tegra2/apb/i2c/i2c.h
++++ b/hw/arm/tegra2/apb/i2c/i2c.h
+@@ -21,7 +21,7 @@
+ #ifndef HW_I2C_TEGRA_H
+ #define HW_I2C_TEGRA_H
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ #include "hw/i2c/i2c.h"
+ 
+ #define TYPE_TEGRA_I2C "tegra-i2c"
+diff --git a/hw/arm/tegra2/apb/mipical/mipical.c b/hw/arm/tegra2/apb/mipical/mipical.c
+index 3869cf35bb..d977426a2a 100644
+--- a/hw/arm/tegra2/apb/mipical/mipical.c
++++ b/hw/arm/tegra2/apb/mipical/mipical.c
+@@ -21,7 +21,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "iomap.h"
+ #include "tegra_trace.h"
+@@ -97,7 +97,7 @@ static void tegra_mipical_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_mipical_class_init(ObjectClass *klass, void *data)
++static void tegra_mipical_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/apb/pinmuxaux/pinmuxaux.c b/hw/arm/tegra2/apb/pinmuxaux/pinmuxaux.c
+index 4d03697fbb..896f549ff3 100644
+--- a/hw/arm/tegra2/apb/pinmuxaux/pinmuxaux.c
++++ b/hw/arm/tegra2/apb/pinmuxaux/pinmuxaux.c
+@@ -23,7 +23,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "iomap.h"
+ #include "tegra_trace.h"
+@@ -266,7 +266,7 @@ static void tegra_pinmuxaux_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_pinmuxaux_class_init(ObjectClass *klass, void *data)
++static void tegra_pinmuxaux_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/apb/pmc/pmc.c b/hw/arm/tegra2/apb/pmc/pmc.c
+index 77a237f986..a2f7a6f3ba 100644
+--- a/hw/arm/tegra2/apb/pmc/pmc.c
++++ b/hw/arm/tegra2/apb/pmc/pmc.c
+@@ -19,12 +19,12 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
+-#include "sysemu/runstate.h"
+-#include "sysemu/sysemu.h"
+-#include "hw/boards.h"
+-#include "qapi/qmp/qdict.h"
+-#include "qapi/qmp/qnum.h"
++#include "hw/core/sysbus.h"
++#include "system/runstate.h"
++#include "system/system.h"
++#include "hw/core/boards.h"
++#include "qobject/qdict.h"
++#include "qobject/qnum.h"
+ #include "qapi/visitor.h"
+ #include "qapi/error.h"
+ #include "qemu/error-report.h"
+@@ -1357,7 +1357,7 @@ static void tegra_pmc_priv_realize(DeviceState *dev, Error **errp)
+     qemu_register_wakeup_support();
+ }
+ 
+-static void tegra_pmc_class_init(ObjectClass *klass, void *data)
++static void tegra_pmc_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/apb/rtc/rtc.c b/hw/arm/tegra2/apb/rtc/rtc.c
+index 68ec5be7b7..65d0f65603 100644
+--- a/hw/arm/tegra2/apb/rtc/rtc.c
++++ b/hw/arm/tegra2/apb/rtc/rtc.c
+@@ -19,8 +19,8 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/ptimer.h"
+-#include "hw/sysbus.h"
++#include "hw/core/ptimer.h"
++#include "hw/core/sysbus.h"
+ #include "qemu/main-loop.h"
+ 
+ #include "rtc.h"
+@@ -420,7 +420,7 @@ static void tegra_rtc_priv_realize(DeviceState *dev, Error **errp)
+     ptimer_transaction_commit(s->p_ms_cnt_alarm);
+ }
+ 
+-static void tegra_rtc_class_init(ObjectClass *klass, void *data)
++static void tegra_rtc_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/apb/sdmmcvendor/sdmmcvendor.c b/hw/arm/tegra2/apb/sdmmcvendor/sdmmcvendor.c
+index fa3a7b66d6..e8564ffe72 100644
+--- a/hw/arm/tegra2/apb/sdmmcvendor/sdmmcvendor.c
++++ b/hw/arm/tegra2/apb/sdmmcvendor/sdmmcvendor.c
+@@ -22,7 +22,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "devices.h"
+ #include "iomap.h"
+@@ -98,7 +98,7 @@ static void tegra_sdmmcvendor_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(sbd, &s->iomem);
+ }
+ 
+-static void tegra_sdmmcvendor_class_init(ObjectClass *klass, void *data)
++static void tegra_sdmmcvendor_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/apb/se/se.c b/hw/arm/tegra2/apb/se/se.c
+index ceb5e5c68f..8f3c651c5c 100644
+--- a/hw/arm/tegra2/apb/se/se.c
++++ b/hw/arm/tegra2/apb/se/se.c
+@@ -24,7 +24,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "crypto/secret_common.h"
+ #include "crypto/cipher.h"
+@@ -40,8 +40,8 @@
+ #include "qapi/qapi-commands.h"
+ #include "qapi/visitor.h"
+ 
+-#include "exec/address-spaces.h"
+-#include "sysemu/dma.h"
++#include "system/address-spaces.h"
++#include "system/dma.h"
+ 
+ #include "iomap.h"
+ #include "tegra_trace.h"
+@@ -1590,12 +1590,11 @@ static void tegra_se_init(Object *obj)
+     for (int keyslot=0; keyslot<16; keyslot++) s->aes_keyslots_lock[keyslot] = 0xFF;
+ }
+ 
+-static Property tegra_se_properties[] = {
++static const Property tegra_se_properties[] = {
+     DEFINE_PROP_UINT32("engine", tegra_se, engine, 1), \
+-    DEFINE_PROP_END_OF_LIST(),
+ };
+ 
+-static void tegra_se_class_init(ObjectClass *klass, void *data)
++static void tegra_se_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/apb/spi/spi.c b/hw/arm/tegra2/apb/spi/spi.c
+index 1aa0e931b1..4f0ae31bda 100644
+--- a/hw/arm/tegra2/apb/spi/spi.c
++++ b/hw/arm/tegra2/apb/spi/spi.c
+@@ -21,7 +21,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "qapi/error.h"
+ #include "qapi/qapi-commands.h"
+@@ -161,7 +161,7 @@ static void tegra_spi_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_spi_class_init(ObjectClass *klass, void *data)
++static void tegra_spi_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/apb/sysctr/sysctr.c b/hw/arm/tegra2/apb/sysctr/sysctr.c
+index 65af7fa901..129bc2d300 100644
+--- a/hw/arm/tegra2/apb/sysctr/sysctr.c
++++ b/hw/arm/tegra2/apb/sysctr/sysctr.c
+@@ -23,7 +23,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "iomap.h"
+ #include "tegra_trace.h"
+@@ -102,7 +102,7 @@ static void tegra_sysctr_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_sysctr_class_init(ObjectClass *klass, void *data)
++static void tegra_sysctr_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/apb/uart/uart.c b/hw/arm/tegra2/apb/uart/uart.c
+index d44b92c2c0..7176cddcbc 100644
+--- a/hw/arm/tegra2/apb/uart/uart.c
++++ b/hw/arm/tegra2/apb/uart/uart.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "uart.h"
+ #include "iomap.h"
+@@ -223,7 +223,7 @@ static void tegra_uart_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_uart_class_init(ObjectClass *klass, void *data)
++static void tegra_uart_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/axi/emc/emc.c b/hw/arm/tegra2/axi/emc/emc.c
+index eb1fc5ed92..b02bc97564 100644
+--- a/hw/arm/tegra2/axi/emc/emc.c
++++ b/hw/arm/tegra2/axi/emc/emc.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "emc.h"
+ #include "iomap.h"
+@@ -1565,7 +1565,7 @@ static void tegra_emc_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_emc_class_init(ObjectClass *klass, void *data)
++static void tegra_emc_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/axi/mc/mc.c b/hw/arm/tegra2/axi/mc/mc.c
+index c0da68056d..eda17ba2bc 100644
+--- a/hw/arm/tegra2/axi/mc/mc.c
++++ b/hw/arm/tegra2/axi/mc/mc.c
+@@ -21,7 +21,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "mc.h"
+ #include "iomap.h"
+@@ -1677,12 +1677,11 @@ static void tegra_mc_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static Property tegra_mc_properties[] = {
++static const Property tegra_mc_properties[] = {
+     DEFINE_PROP_UINT32("ram_size_kb", tegra_mc, ram_size_kb, EMEM_CFG_TEGRAX1_RESET*SZ_1K), \
+-    DEFINE_PROP_END_OF_LIST(),
+ };
+ 
+-static void tegra_mc_class_init(ObjectClass *klass, void *data)
++static void tegra_mc_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/cpu/arm_op.c b/hw/arm/tegra2/cpu/arm_op.c
+index c516c0089b..1d25b1887a 100644
+--- a/hw/arm/tegra2/cpu/arm_op.c
++++ b/hw/arm/tegra2/cpu/arm_op.c
+@@ -22,7 +22,7 @@
+ #include "hw/arm/boot.h"
+ #include "cpu.h"
+ #include "exec/helper-proto.h"
+-#include "exec/exec-all.h"
++#include "accel/tcg/cpu-loop.h"
+ 
+ #include "devices.h"
+ #include "iomap.h"
+@@ -122,7 +122,7 @@ void HELPER(wfi)(CPUARMState *env, uint32_t insn_len)
+ #endif
+ }
+ 
+-void HELPER(wfe)(CPUARMState *env)
++void HELPER(wfe)(CPUARMState *env, uint32_t insn_len)
+ {
+     CPUState *cs = env_cpu(env);
+     int cpu_id = cs->cpu_index;
+diff --git a/hw/arm/tegra2/cpu/cop_mmu.c b/hw/arm/tegra2/cpu/cop_mmu.c
+index 961a8049cc..d5cd189657 100644
+--- a/hw/arm/tegra2/cpu/cop_mmu.c
++++ b/hw/arm/tegra2/cpu/cop_mmu.c
+@@ -18,14 +18,15 @@
+  */
+ 
+ #include "tegra_common.h"
++#include "exec/cputlb.h"
+ 
+ #include "hw/arm/boot.h"
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ #include "cpu.h"
+-#include "exec/exec-all.h"
++#include "accel/tcg/cpu-loop.h"
+ 
+ #include "tcg/tcg-op.h"
+-#include "sysemu/tcg.h"
++#include "system/tcg.h"
+ 
+ #include "devices.h"
+ #include "sizes.h"
+@@ -196,7 +197,7 @@ static void tegra_cop_mmu_priv_realize(DeviceState *dev, Error **errp)
+     ARM_CPU(cs)->translate_addr = tegra_cop_mmu_translate;
+ }
+ 
+-static void tegra_cop_mmu_class_init(ObjectClass *klass, void *data)
++static void tegra_cop_mmu_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/cpu/halt.c b/hw/arm/tegra2/cpu/halt.c
+index 349c35abcf..e85adb1846 100644
+--- a/hw/arm/tegra2/cpu/halt.c
++++ b/hw/arm/tegra2/cpu/halt.c
+@@ -21,7 +21,7 @@
+ 
+ #include "target/arm/cpu.h"
+ #include "hw/arm/boot.h"
+-#include "sysemu/sysemu.h"
++#include "system/system.h"
+ 
+ #include "tegra_cpu.h"
+ #include "tegra_trace.h"
+diff --git a/hw/arm/tegra2/cpu/reset.c b/hw/arm/tegra2/cpu/reset.c
+index 6d3b988471..8aaf0e55d7 100644
+--- a/hw/arm/tegra2/cpu/reset.c
++++ b/hw/arm/tegra2/cpu/reset.c
+@@ -19,10 +19,10 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/hw.h"
++#include "hw/core/hw-error.h"
+ #include "hw/arm/boot.h"
+-#include "sysemu/reset.h"
+-#include "sysemu/sysemu.h"
++#include "system/reset.h"
++#include "system/system.h"
+ #include "target/arm/arm-powerctl.h"
+ #include "cpu.h"
+ #include "qapi/error.h"
+diff --git a/hw/arm/tegra2/devices.c b/hw/arm/tegra2/devices.c
+index 067ce3a6b3..70b3a5c421 100644
+--- a/hw/arm/tegra2/devices.c
++++ b/hw/arm/tegra2/devices.c
+@@ -20,8 +20,8 @@
+ #include "tegra_common.h"
+ 
+ #include "hw/cpu/a9mpcore.h"
+-#include "sysemu/sysemu.h"
+-#include "hw/irq.h"
++#include "system/system.h"
++#include "hw/core/irq.h"
+ 
+ #include "devices.h"
+ #include "tegra_trace.h"
+diff --git a/hw/arm/tegra2/dummyi2c/dummyi2c.c b/hw/arm/tegra2/dummyi2c/dummyi2c.c
+index 27293a416f..a1efff5671 100644
+--- a/hw/arm/tegra2/dummyi2c/dummyi2c.c
++++ b/hw/arm/tegra2/dummyi2c/dummyi2c.c
+@@ -118,7 +118,7 @@ static int dummyi2c_event(I2CSlave *i2c, enum i2c_event event)
+     return 0;
+ }
+ 
+-static void dummyi2c_class_init(ObjectClass *klass, void *data)
++static void dummyi2c_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     I2CSlaveClass *sc = I2C_SLAVE_CLASS(klass);
+diff --git a/hw/arm/tegra2/dummyio/dummyio.c b/hw/arm/tegra2/dummyio/dummyio.c
+index 839d4b24eb..fc6c5709f4 100644
+--- a/hw/arm/tegra2/dummyio/dummyio.c
++++ b/hw/arm/tegra2/dummyio/dummyio.c
+@@ -21,7 +21,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "iomap.h"
+ #include "tegra_trace.h"
+@@ -108,13 +108,12 @@ static void tegra_dummyio_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static Property tegra_dummyio_properties[] = {
++static const Property tegra_dummyio_properties[] = {
+     DEFINE_PROP_UINT32("size", tegra_dummyio, size, SZ_256K), \
+     DEFINE_PROP_STRING("name", tegra_dummyio, name),
+-    DEFINE_PROP_END_OF_LIST(),
+ };
+ 
+-static void tegra_dummyio_class_init(ObjectClass *klass, void *data)
++static void tegra_dummyio_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/include/tegra_common.h b/hw/arm/tegra2/include/tegra_common.h
+index 76986f9b63..c058578a78 100644
+--- a/hw/arm/tegra2/include/tegra_common.h
++++ b/hw/arm/tegra2/include/tegra_common.h
+@@ -21,8 +21,8 @@
+ #define TEGRA_COMMON_H
+ 
+ #include "qemu/osdep.h"
+-#include "hw/hw.h"
+-#include "hw/qdev-properties.h"
++#include "hw/core/hw-error.h"
++#include "hw/core/qdev-properties.h"
+ #include "migration/vmstate.h"
+ 
+ #define TEGRA_REGDEF_TABLE_RESET(name, offset, reset_x1) offset, reset_x1,
+diff --git a/hw/arm/tegra2/include/tegra_trace.h b/hw/arm/tegra2/include/tegra_trace.h
+index f21ccfc246..e32f7b1cdf 100644
+--- a/hw/arm/tegra2/include/tegra_trace.h
++++ b/hw/arm/tegra2/include/tegra_trace.h
+@@ -19,7 +19,7 @@
+ 
+ /* WARNING: HACK */
+ 
+-#include "hw/irq.h"
++#include "hw/core/irq.h"
+ 
+ #ifdef TEGRA_TRACE
+ 
+diff --git a/hw/arm/tegra2/irq_dispatcher.c b/hw/arm/tegra2/irq_dispatcher.c
+index 254e9b0ec7..027fc7791a 100644
+--- a/hw/arm/tegra2/irq_dispatcher.c
++++ b/hw/arm/tegra2/irq_dispatcher.c
+@@ -22,8 +22,8 @@
+ #include "tegra_common.h"
+ 
+ #include "hw/cpu/a9mpcore.h"
+-#include "hw/sysbus.h"
+-#include "hw/irq.h"
++#include "hw/core/sysbus.h"
++#include "hw/core/irq.h"
+ #include "cpu.h"
+ 
+ #include "devices.h"
+@@ -149,12 +149,11 @@ static void tegra_irq_dispatcher_init(Object *obj)
+     sysbus_init_irq(SYS_BUS_DEVICE(obj), &s->cop_irqs[ARM_CPU_FIQ]);
+ }
+ 
+-static Property tegra_irq_dispatcher_properties[] = {
++static const Property tegra_irq_dispatcher_properties[] = {
+     DEFINE_PROP_UINT32("num-cpu", tegra_irq_dispatcher, num_cpu, TEGRA_CCPLEX_NCORES), \
+-    DEFINE_PROP_END_OF_LIST(),
+ };
+ 
+-static void tegra_irq_dispatcher_class_init(ObjectClass *klass, void *data)
++static void tegra_irq_dispatcher_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/meson.build b/hw/arm/tegra2/meson.build
+index 9852ea9e7b..3930b88f02 100644
+--- a/hw/arm/tegra2/meson.build
++++ b/hw/arm/tegra2/meson.build
+@@ -2,7 +2,8 @@ tegra2_inc = include_directories('include', 'ahb/host1x/include', '../../display
+ tegra2_dep = declare_dependency(include_directories : tegra2_inc)
+ # tegra2_dep = declare_dependency(include_directories : tegra2_inc, compile_args: ['-DTEGRA_TRACE'])
+ 
+-arm_ss.add(files(
++tegra2_ss = ss.source_set()
++tegra2_ss.add(files(
+   'axi/emc/emc.c',
+   'axi/mc/mc.c',
+ 
+@@ -117,4 +118,6 @@ arm_ss.add(files(
+ 
+   'ahb/host1x/modules/host1x/host1x.c',
+   'ahb/host1x/modules/host1x/host1x_module.c',
+-), tegra2_dep)
++), tegra2_dep, gcrypt)
++
++hw_arch += {'arm': tegra2_ss}
+diff --git a/hw/arm/tegra2/ppsb/apb_misc/apb_misc.c b/hw/arm/tegra2/ppsb/apb_misc/apb_misc.c
+index 6e0140a45f..143eda98af 100644
+--- a/hw/arm/tegra2/ppsb/apb_misc/apb_misc.c
++++ b/hw/arm/tegra2/ppsb/apb_misc/apb_misc.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ #include "crypto/secret_common.h"
+ #include "qapi/error.h"
+ #include "qemu/cutils.h"
+@@ -1235,12 +1235,11 @@ static void tegra_apb_misc_priv_realize(DeviceState *dev, Error **errp)
+     qdev_init_gpio_out(dev, s->cfg_ap, NUM_IRQS);
+ }
+ 
+-static Property tegra_apb_misc_properties[] = {
++static const Property tegra_apb_misc_properties[] = {
+     DEFINE_PROP_UINT32("pp-strapping-opt-a", tegra_apb_misc, pp_strapping_opt_a.reg32, PP_STRAPPING_OPT_A_RESET | 7<<10), \
+-    DEFINE_PROP_END_OF_LIST(),
+ };
+ 
+-static void tegra_apb_misc_class_init(ObjectClass *klass, void *data)
++static void tegra_apb_misc_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ppsb/arb_sema/arb_sema.c b/hw/arm/tegra2/ppsb/arb_sema/arb_sema.c
+index ba9aa570f0..1fb34517d6 100644
+--- a/hw/arm/tegra2/ppsb/arb_sema/arb_sema.c
++++ b/hw/arm/tegra2/ppsb/arb_sema/arb_sema.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ #include "cpu.h"
+ 
+ #include "arb_sema.h"
+@@ -180,7 +180,7 @@ static void tegra_arb_sema_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_arb_sema_class_init(ObjectClass *klass, void *data)
++static void tegra_arb_sema_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ppsb/car/car.c b/hw/arm/tegra2/ppsb/car/car.c
+index 26edcb69b2..e1563a7a4c 100644
+--- a/hw/arm/tegra2/ppsb/car/car.c
++++ b/hw/arm/tegra2/ppsb/car/car.c
+@@ -19,9 +19,9 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
+-#include "sysemu/runstate.h"
+-#include "sysemu/sysemu.h"
++#include "hw/core/sysbus.h"
++#include "system/runstate.h"
++#include "system/system.h"
+ 
+ #include "car.h"
+ #include "clk_rst.h"
+@@ -2064,7 +2064,7 @@ static void tegra_car_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_car_class_init(ObjectClass *klass, void *data)
++static void tegra_car_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ppsb/evp/evp.c b/hw/arm/tegra2/ppsb/evp/evp.c
+index 97430ecb0d..4bd712318a 100644
+--- a/hw/arm/tegra2/ppsb/evp/evp.c
++++ b/hw/arm/tegra2/ppsb/evp/evp.c
+@@ -20,11 +20,11 @@
+ #include "tegra_common.h"
+ 
+ #include "hw/arm/boot.h"
+-#include "hw/core/tcg-cpu-ops.h"
+-#include "hw/sysbus.h"
++#include "accel/tcg/cpu-ops.h"
++#include "hw/core/sysbus.h"
+ #include "cpu.h"
+ #include "semihosting/semihost.h"
+-#include "sysemu/sysemu.h"
++#include "system/system.h"
+ 
+ #include "devices.h"
+ #include "iomap.h"
+@@ -333,14 +333,13 @@ static void tegra_evp_priv_realize(DeviceState *dev, Error **errp)
+     //arm_register_el_change_hook(cpu, tegra_cpu_do_interrupt, cs);
+ }
+ 
+-static Property tegra_evp_properties[] = {
++static const Property tegra_evp_properties[] = {
+     DEFINE_PROP_UINT32("cpu-reset-vector", tegra_evp, cpu_reset_vector, EVP_RESET_VECTOR_RESET), \
+     DEFINE_PROP_UINT32("bpmp-reset-vector", tegra_evp, bpmp_reset_vector, TEGRA_IROM_BASE), \
+     DEFINE_PROP_UINT32("cold-bpmp-reset-vector", tegra_evp, cold_bpmp_reset_vector, TEGRA_IROM_BASE), \
+-    DEFINE_PROP_END_OF_LIST(),
+ };
+ 
+-static void tegra_evp_class_init(ObjectClass *klass, void *data)
++static void tegra_evp_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ppsb/flow/flow.c b/hw/arm/tegra2/ppsb/flow/flow.c
+index 13f9fb6b4d..966ca948a6 100644
+--- a/hw/arm/tegra2/ppsb/flow/flow.c
++++ b/hw/arm/tegra2/ppsb/flow/flow.c
+@@ -25,11 +25,11 @@
+ #include "hw/arm/boot.h"
+ #include "hw/cpu/a9mpcore.h"
+ #include "hw/intc/gic_internal.h"
+-#include "hw/ptimer.h"
+-#include "hw/sysbus.h"
++#include "hw/core/ptimer.h"
++#include "hw/core/sysbus.h"
+ #include "cpu.h"
+-#include "exec/exec-all.h"
+-#include "sysemu/sysemu.h"
++#include "accel/tcg/cpu-loop.h"
++#include "system/system.h"
+ 
+ #include "clk_rst.h"
+ #include "devices.h"
+@@ -838,12 +838,11 @@ static void tegra_flow_priv_realize(DeviceState *dev, Error **errp)
+     }
+ }
+ 
+-static Property tegra_flow_properties[] = {
++static const Property tegra_flow_properties[] = {
+     DEFINE_PROP_UINT32("num-cpu", tegra_flow, num_cpu, TEGRA_CCPLEX_NCORES), \
+-    DEFINE_PROP_END_OF_LIST(),
+ };
+ 
+-static void tegra_flow_class_init(ObjectClass *klass, void *data)
++static void tegra_flow_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ppsb/gpio/gpio.c b/hw/arm/tegra2/ppsb/gpio/gpio.c
+index 4d6746e81b..0aa0977086 100644
+--- a/hw/arm/tegra2/ppsb/gpio/gpio.c
++++ b/hw/arm/tegra2/ppsb/gpio/gpio.c
+@@ -19,8 +19,8 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "exec/address-spaces.h"
+-#include "hw/sysbus.h"
++#include "system/address-spaces.h"
++#include "hw/core/sysbus.h"
+ #include "qapi/error.h"
+ #include "qapi/visitor.h"
+ 
+@@ -402,7 +402,7 @@ static void tegra_gpio_priv_realize(DeviceState *dev, Error **errp)
+         sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->irq[i]);
+ }
+ 
+-static void tegra_gpio_class_init(ObjectClass *klass, void *data)
++static void tegra_gpio_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     char tmpstr[32]={};
+diff --git a/hw/arm/tegra2/ppsb/ictlr/arb_gnt_ictlr.c b/hw/arm/tegra2/ppsb/ictlr/arb_gnt_ictlr.c
+index 9d2056027d..a36acc0d98 100644
+--- a/hw/arm/tegra2/ppsb/ictlr/arb_gnt_ictlr.c
++++ b/hw/arm/tegra2/ppsb/ictlr/arb_gnt_ictlr.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "arb_gnt_ictlr.h"
+ #include "arb.h"
+@@ -126,15 +126,9 @@ static void tegra_arb_gnt_ictlr_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(sbd, &s->iomem);
+ }
+ 
+-static Property tegra_arb_gnt_ictlr_properties[] = {
+-    DEFINE_PROP_END_OF_LIST(),
+-};
+-
+-static void tegra_arb_gnt_ictlr_class_init(ObjectClass *klass, void *data)
++static void tegra_arb_gnt_ictlr_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+-
+-    device_class_set_props(dc, tegra_arb_gnt_ictlr_properties);
+     dc->vmsd = &vmstate_tegra_arb_gnt_ictlr;
+     dc->realize = tegra_arb_gnt_ictlr_realize;
+     device_class_set_legacy_reset(dc, tegra_arb_gnt_ictlr_priv_reset);
+diff --git a/hw/arm/tegra2/ppsb/ictlr/ictlr.c b/hw/arm/tegra2/ppsb/ictlr/ictlr.c
+index 2aa67bc671..23a3ebe9c4 100644
+--- a/hw/arm/tegra2/ppsb/ictlr/ictlr.c
++++ b/hw/arm/tegra2/ppsb/ictlr/ictlr.c
+@@ -23,7 +23,7 @@
+ 
+ #include "qapi/error.h"
+ #include "qemu/error-report.h"
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "devices.h"
+ #include "irqs.h"
+@@ -376,13 +376,12 @@ static void tegra_ictlr_init(Object *obj)
+     sysbus_init_irq(SYS_BUS_DEVICE(obj), &s->cop_fiq);
+ }
+ 
+-static Property tegra_ictlr_properties[] = {
++static const Property tegra_ictlr_properties[] = {
+     DEFINE_PROP_UINT32("num-cpu", tegra_ictlr, num_cpu, TEGRA_CCPLEX_NCORES), \
+     DEFINE_PROP_UINT32("num-irq", tegra_ictlr, num_irq, INT_MAIN_NR), \
+-    DEFINE_PROP_END_OF_LIST(),
+ };
+ 
+-static void tegra_ictlr_class_init(ObjectClass *klass, void *data)
++static void tegra_ictlr_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ppsb/pg/pg.c b/hw/arm/tegra2/ppsb/pg/pg.c
+index db969d22c0..7ed78c0cdd 100644
+--- a/hw/arm/tegra2/ppsb/pg/pg.c
++++ b/hw/arm/tegra2/ppsb/pg/pg.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ #include "cpu.h"
+ 
+ #include "sizes.h"
+@@ -72,7 +72,7 @@ static void tegra_pg_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_pg_class_init(ObjectClass *klass, void *data)
++static void tegra_pg_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ppsb/res_sema/res_sema.c b/hw/arm/tegra2/ppsb/res_sema/res_sema.c
+index f87c3e15cd..44d28c03bd 100644
+--- a/hw/arm/tegra2/ppsb/res_sema/res_sema.c
++++ b/hw/arm/tegra2/ppsb/res_sema/res_sema.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ #include "cpu.h"
+ 
+ #include "res_sema.h"
+@@ -198,7 +198,7 @@ static void tegra_res_sema_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_res_sema_class_init(ObjectClass *klass, void *data)
++static void tegra_res_sema_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ppsb/timer/timer.c b/hw/arm/tegra2/ppsb/timer/timer.c
+index 99792cb8fc..0425da67d0 100644
+--- a/hw/arm/tegra2/ppsb/timer/timer.c
++++ b/hw/arm/tegra2/ppsb/timer/timer.c
+@@ -19,8 +19,8 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/ptimer.h"
+-#include "hw/sysbus.h"
++#include "hw/core/ptimer.h"
++#include "hw/core/sysbus.h"
+ #include "qemu/main-loop.h"
+ 
+ #include "timer.h"
+@@ -187,12 +187,11 @@ static void tegra_timer_priv_realize(DeviceState *dev, Error **errp)
+     ptimer_transaction_commit(s->ptimer);
+ }
+ 
+-static Property tegra_timer_properties[] = {
++static const Property tegra_timer_properties[] = {
+     DEFINE_PROP_UINT32("id", tegra_timer, id, 0), \
+-    DEFINE_PROP_END_OF_LIST(),
+ };
+ 
+-static void tegra_timer_class_init(ObjectClass *klass, void *data)
++static void tegra_timer_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ppsb/timer/timer_shared.c b/hw/arm/tegra2/ppsb/timer/timer_shared.c
+index 7d1b75b90e..734d8a6c31 100644
+--- a/hw/arm/tegra2/ppsb/timer/timer_shared.c
++++ b/hw/arm/tegra2/ppsb/timer/timer_shared.c
+@@ -24,8 +24,8 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
+-#include "hw/ptimer.h"
++#include "hw/core/sysbus.h"
++#include "hw/core/ptimer.h"
+ 
+ #include "timer_shared.h"
+ #include "timer.h"
+@@ -122,7 +122,7 @@ static void tegra_timer_shared_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_timer_shared_class_init(ObjectClass *klass, void *data)
++static void tegra_timer_shared_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ppsb/timer/timer_us.c b/hw/arm/tegra2/ppsb/timer/timer_us.c
+index ed53fc45bf..fe2d4ea29d 100644
+--- a/hw/arm/tegra2/ppsb/timer/timer_us.c
++++ b/hw/arm/tegra2/ppsb/timer/timer_us.c
+@@ -19,8 +19,8 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/ptimer.h"
+-#include "hw/sysbus.h"
++#include "hw/core/ptimer.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "timer_us.h"
+ #include "iomap.h"
+@@ -129,7 +129,7 @@ static void tegra_timer_us_priv_realize(DeviceState *dev, Error **errp)
+     ptimer_transaction_commit(s->ptimer);
+ }
+ 
+-static void tegra_timer_us_class_init(ObjectClass *klass, void *data)
++static void tegra_timer_us_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/ppsb/timer/wdt.c b/hw/arm/tegra2/ppsb/timer/wdt.c
+index 8ae6cb4900..90da55b820 100644
+--- a/hw/arm/tegra2/ppsb/timer/wdt.c
++++ b/hw/arm/tegra2/ppsb/timer/wdt.c
+@@ -22,14 +22,14 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/ptimer.h"
+-#include "hw/sysbus.h"
++#include "hw/core/ptimer.h"
++#include "hw/core/sysbus.h"
+ #include "qemu/main-loop.h"
+ #include "qemu/log.h"
+ #include "qapi/error.h"
+-#include "sysemu/sysemu.h"
++#include "system/system.h"
+ #include "qapi/qapi-commands.h"
+-#include "sysemu/watchdog.h"
++#include "system/watchdog.h"
+ 
+ #include "tegra_cpu.h"
+ 
+@@ -262,7 +262,7 @@ static void tegra_wdt_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void tegra_wdt_class_init(ObjectClass *klass, void *data)
++static void tegra_wdt_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/remote/remote_io.c b/hw/arm/tegra2/remote/remote_io.c
+index e2e54f1f66..ab9c411498 100644
+--- a/hw/arm/tegra2/remote/remote_io.c
++++ b/hw/arm/tegra2/remote/remote_io.c
+@@ -25,7 +25,7 @@
+ #include "qemu/thread.h"
+ #include "qapi/error.h"
+ #include "qemu/error-report.h"
+-#include "hw/hw.h"
++#include "hw/core/hw-error.h"
+ #include "cpu.h"
+ 
+ #include "irqs.h"
+diff --git a/hw/arm/tegra2/remote/remote_iram.c b/hw/arm/tegra2/remote/remote_iram.c
+index 003effe905..ff127f48a4 100644
+--- a/hw/arm/tegra2/remote/remote_iram.c
++++ b/hw/arm/tegra2/remote/remote_iram.c
+@@ -19,7 +19,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ 
+ #include "clk_rst.h"
+ #include "iomap.h"
+@@ -157,7 +157,7 @@ static void remote_iram_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void remote_iram_remote_class_init(ObjectClass *klass, void *data)
++static void remote_iram_remote_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/remote/remote_mem.c b/hw/arm/tegra2/remote/remote_mem.c
+index 8db6ec4f7a..59f1afc8c9 100644
+--- a/hw/arm/tegra2/remote/remote_mem.c
++++ b/hw/arm/tegra2/remote/remote_mem.c
+@@ -21,7 +21,7 @@
+ 
+ #include "tegra_common.h"
+ 
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ #include "cpu.h"
+ 
+ #include "clk_rst.h"
+@@ -192,7 +192,7 @@ static void remote_mem_priv_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+ }
+ 
+-static void remote_mem_remote_class_init(ObjectClass *klass, void *data)
++static void remote_mem_remote_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/arm/tegra2/tegra2.c b/hw/arm/tegra2/tegra2.c
+index 983567b35f..a442b0ad86 100644
+--- a/hw/arm/tegra2/tegra2.c
++++ b/hw/arm/tegra2/tegra2.c
+@@ -21,25 +21,28 @@
+ #define CONFIG_ARM_ARCH_TIMER
+ 
+ #include "tegra_common.h"
++#include "hw/arm/machines-qom.h"
++#include "exec/target_page.h"
++#include "exec/tswap.h"
+ 
+ #include "qapi/error.h"
+ #include "qemu/error-report.h"
+ #include "qemu/config-file.h"
+ #include "cpu.h"
+-#include "exec/address-spaces.h"
+-#include "hw/boards.h"
+-#include "hw/sysbus.h"
++#include "system/address-spaces.h"
++#include "hw/core/boards.h"
++#include "hw/core/sysbus.h"
+ #include "hw/arm/boot.h"
+-#include "hw/loader.h"
++#include "hw/core/loader.h"
+ #include "hw/char/serial-mm.h"
+ #include "hw/sd/sdhci.h"
+ #include "hw/net/lan9118.h"
+-#include "sysemu/reset.h"
+-#include "sysemu/sysemu.h"
+-#include "sysemu/cpus.h"
++#include "system/reset.h"
++#include "system/system.h"
++#include "system/cpus.h"
+ #include "hw/cpu/a9mpcore.h"
+ 
+-#include "hw/hw.h"
++#include "hw/core/hw-error.h"
+ #include "net/net.h"
+ 
+ #include "devices.h"
+@@ -212,7 +215,7 @@ static void load_memory_images(MachineState *machine)
+     if (bootloader_path != NULL) {
+         /* Load bootloader */
+         assert(load_image_targphys(bootloader_path, BOOTLOADER_BASE,
+-                                   machine->ram_size - BOOTLOADER_BASE) > 0);
++                                   machine->ram_size - BOOTLOADER_BASE, NULL) > 0);
+     } else {
+         printf("-bootloader not specified, falling back to bundled tegra u-boot\n");
+         rom_add_blob_fixed_as("bootloader", u_boot_tegra_bin, u_boot_tegra_bin_len,
+@@ -222,7 +225,7 @@ static void load_memory_images(MachineState *machine)
+     if (iram_path != NULL) {
+         /* Load BIT */
+         assert(load_image_targphys(iram_path, TEGRA_IRAM_BASE,
+-                                   TEGRA_IRAM_SIZE) > 0);
++                                   TEGRA_IRAM_SIZE, NULL) > 0);
+     } else {
+         printf("-iram not specified, falling back to bundled\n");
+         rom_add_blob_fixed_as("iram", iram_bin, iram_bin_len,
+@@ -242,14 +245,14 @@ static void load_memory_images(MachineState *machine)
+ 
+     if (machine->kernel_filename != NULL) {
+         tmp = load_image_targphys(machine->kernel_filename, 0x1000000,
+-                                  machine->ram_size);
++                                  machine->ram_size, NULL);
+         assert(tmp > 0);
+ 
+         if (dtb_path != NULL) {
+             tegra_board_binfo.dtb_filename = dtb_path;
+ 
+             arm_load_dtb(0x1000000 + tmp, &tegra_board_binfo, machine->ram_size,
+-                         &address_space_memory, machine);
++                         &address_space_memory, machine, ARM_CPU(first_cpu));
+         }
+     }
+ }
+@@ -702,6 +705,6 @@ static void tegra2_picasso_machine_init(MachineClass *mc)
+     __tegra2_machine_init(mc, tegra2_init_board_picasso);
+ }
+ 
+-DEFINE_MACHINE("tegra2-picasso", tegra2_picasso_machine_init)
+-DEFINE_MACHINE("tegra2-alpha", tegra2_alpha_machine_init)
+-DEFINE_MACHINE("tegra2-qemu", tegra2_qemu_machine_init)
++DEFINE_MACHINE_ARM("tegra2-picasso", tegra2_picasso_machine_init)
++DEFINE_MACHINE_ARM("tegra2-alpha", tegra2_alpha_machine_init)
++DEFINE_MACHINE_ARM("tegra2-qemu", tegra2_qemu_machine_init)
+diff --git a/hw/arm/tegra2/tegrax1.c b/hw/arm/tegra2/tegrax1.c
+index f31c03fb8a..327bf71e8f 100644
+--- a/hw/arm/tegra2/tegrax1.c
++++ b/hw/arm/tegra2/tegrax1.c
+@@ -25,24 +25,26 @@
+ #define CONFIG_ARCH_TEGRA_VIC
+ 
+ #include "tegra_common.h"
++#include "hw/arm/machines-qom.h"
++#include "exec/tswap.h"
+ 
+ #include "qapi/error.h"
+ #include "qemu/error-report.h"
+ #include "qemu/config-file.h"
+-#include "qapi/qmp/qlist.h"
++#include "qobject/qlist.h"
+ #include "cpu.h"
+ #include "hw/cpu/cluster.h"
+-#include "exec/address-spaces.h"
+-#include "hw/boards.h"
+-#include "hw/sysbus.h"
++#include "system/address-spaces.h"
++#include "hw/core/boards.h"
++#include "hw/core/sysbus.h"
+ #include "hw/arm/boot.h"
+-#include "hw/loader.h"
++#include "hw/core/loader.h"
+ #include "hw/char/serial-mm.h"
+ #include "hw/sd/sdhci.h"
+ #include "hw/cpu/a9mpcore.h"
+-#include "sysemu/reset.h"
+-#include "sysemu/sysemu.h"
+-#include "sysemu/cpus.h"
++#include "system/reset.h"
++#include "system/system.h"
++#include "system/cpus.h"
+ #include "hw/intc/arm_gic.h"
+ #include "hw/intc/arm_gicv3_common.h"
+ #include "hw/intc/arm_gicv3_its_common.h"
+@@ -50,9 +52,9 @@
+ #include "hw/misc/fixedmem.h"
+ #include "hw/arm/bsa.h"
+ #include "hw/arm/fdt.h"
+-#include "sysemu/device_tree.h"
++#include "system/device_tree.h"
+ 
+-#include "hw/hw.h"
++#include "hw/core/hw-error.h"
+ #include "net/net.h"
+ 
+ #include "ahb/host1x/modules/tsec/tsec.h"
+@@ -491,14 +493,14 @@ static void load_memory_images(MachineState *machine)
+     if (machine->bootloader != NULL) {
+         /* Load bootloader */
+         assert(load_image_targphys(machine->bootloader, BOOTLOADER_BASE,
+-                                   TEGRA_IRAM_BASE+TEGRA_IRAM_SIZE-BOOTLOADER_BASE) > 0);
++                                   TEGRA_IRAM_BASE+TEGRA_IRAM_SIZE-BOOTLOADER_BASE, NULL) > 0);
+     }
+ 
+     #if 0
+     if (iram_path != NULL) {
+         /* Load BIT */
+         assert(load_image_targphys(iram_path, TEGRA_IRAM_BASE,
+-                                   TEGRA_IRAM_SIZE) > 0);
++                                   TEGRA_IRAM_SIZE, NULL) > 0);
+     } /*else {
+         printf("-iram not specified, falling back to bundled\n");
+         rom_add_blob_fixed_as("iram", iram_bin, iram_bin_len,
+@@ -514,7 +516,7 @@ static void load_memory_images(MachineState *machine)
+     }
+     else {
+         /*assert(load_image_targphys(machine->firmware, TEGRA_IROM_BASE,
+-                                   TEGRA_IROM_SIZE) > 0);*/
++                                   TEGRA_IROM_SIZE, NULL) > 0);*/
+         assert(tegra_sb_load_irom_file(tegra_sb_dev, machine->firmware) > 0);
+     }
+ }
+@@ -1779,6 +1781,6 @@ static void tegrax1plus_machine_init(MachineClass *mc)
+     mc->init = tegrax1plus_init;
+ }
+ 
+-DEFINE_MACHINE("tegrax1", tegrax1_machine_init)
+-DEFINE_MACHINE("tegrax1plus", tegrax1plus_machine_init)
++DEFINE_MACHINE_AARCH64("tegrax1", tegrax1_machine_init)
++DEFINE_MACHINE_AARCH64("tegrax1plus", tegrax1plus_machine_init)
+ 
+diff --git a/hw/arm/tegra2/trace.c b/hw/arm/tegra2/trace.c
+index 738aaadeda..e9abcbadfa 100644
+--- a/hw/arm/tegra2/trace.c
++++ b/hw/arm/tegra2/trace.c
+@@ -23,9 +23,9 @@
+ 
+ #include "qapi/error.h"
+ #include "qemu/error-report.h"
+-#include "sysemu/sysemu.h"
+-#include "hw/ptimer.h"
+-#include "hw/sysbus.h"
++#include "system/system.h"
++#include "hw/core/ptimer.h"
++#include "hw/core/sysbus.h"
+ #include "qemu/sockets.h"
+ #include "qemu/thread.h"
+ #include "cpu.h"
+diff --git a/hw/input/ftm3bd56.c b/hw/input/ftm3bd56.c
+index 5512891ab2..da9bcbaf31 100644
+--- a/hw/input/ftm3bd56.c
++++ b/hw/input/ftm3bd56.c
+@@ -207,7 +207,7 @@ static void ftm3bd56_update_axis(struct TouchSlot *slot, InputAxis axis, int64_t
+ }
+ 
+ static void ftm3bd56_input_event(DeviceState *dev, QemuConsole *src,
+-                                 InputEvent *evt)
++                                 QemuInputEvent *evt)
+ {
+     FTM3BD56State *s = (FTM3BD56State*)dev;
+     InputMoveEvent *move;
+@@ -222,12 +222,12 @@ static void ftm3bd56_input_event(DeviceState *dev, QemuConsole *src,
+ 
+     switch (evt->type) {
+     case INPUT_EVENT_KIND_ABS:
+-        move = evt->u.abs.data;
++        move = &evt->abs;
+         ftm3bd56_update_axis(slot, move->axis, move->value, width, height);
+         break;
+ 
+     case INPUT_EVENT_KIND_BTN:
+-        btn = evt->u.btn.data;
++        btn = &evt->btn;
+         if (btn->button == INPUT_BUTTON_LEFT) {
+             if (slot->touched != btn->down) {
+                 slot->touched = btn->down;
+@@ -237,7 +237,7 @@ static void ftm3bd56_input_event(DeviceState *dev, QemuConsole *src,
+         break;
+ 
+     case INPUT_EVENT_KIND_MTT:
+-        mtt = evt->u.mtt.data;
++        mtt = &evt->mtt;
+         if (mtt->slot >=0 && mtt->slot < ARRAY_SIZE(s->touch_slots)-1) {
+             slot = &s->touch_slots[1+mtt->slot];
+ 
+@@ -486,7 +486,7 @@ static int ftm3bd56_event(I2CSlave *i2c, enum i2c_event event)
+     return 0;
+ }
+ 
+-static void ftm3bd56_class_init(ObjectClass *klass, void *data)
++static void ftm3bd56_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     I2CSlaveClass *sc = I2C_SLAVE_CLASS(klass);
+diff --git a/hw/misc/fixedmem.c b/hw/misc/fixedmem.c
+index c86fbebd61..15850f0628 100644
+--- a/hw/misc/fixedmem.c
++++ b/hw/misc/fixedmem.c
+@@ -14,7 +14,7 @@
+ // Based on unimp, returns a fixed value.
+ 
+ #include "qemu/osdep.h"
+-#include "hw/sysbus.h"
++#include "hw/core/sysbus.h"
+ #include "hw/misc/fixedmem.h"
+ #include "qemu/log.h"
+ #include "qemu/module.h"
+@@ -82,14 +82,13 @@ static void fixedmem_realize(DeviceState *dev, Error **errp)
+     sysbus_init_mmio(SYS_BUS_DEVICE(s), &s->iomem);
+ }
+ 
+-static Property fixedmem_properties[] = {
++static const Property fixedmem_properties[] = {
+     DEFINE_PROP_UINT64("size", FixedmemDeviceState, size, 0),
+     DEFINE_PROP_STRING("name", FixedmemDeviceState, name),
+     DEFINE_PROP_UINT64("value", FixedmemDeviceState, value, 0),
+-    DEFINE_PROP_END_OF_LIST(),
+ };
+ 
+-static void fixedmem_class_init(ObjectClass *klass, void *data)
++static void fixedmem_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+diff --git a/hw/misc/max77xpmic.c b/hw/misc/max77xpmic.c
+index e146b5b09b..4a9539a35e 100644
+--- a/hw/misc/max77xpmic.c
++++ b/hw/misc/max77xpmic.c
+@@ -20,8 +20,8 @@
+ #include "hw/i2c/i2c.h"
+ #include "qom/object.h"
+ #include "migration/vmstate.h"
+-#include "hw/qdev-properties.h"
+-#include "sysemu/runstate.h"
++#include "hw/core/qdev-properties.h"
++#include "system/runstate.h"
+ 
+ #define TYPE_MAX77XPMIC "max77xpmic"
+ OBJECT_DECLARE_SIMPLE_TYPE(MAX77XPMICState, MAX77XPMIC)
+@@ -163,12 +163,11 @@ static int max77xpmic_event(I2CSlave *i2c, enum i2c_event event)
+     return 0;
+ }
+ 
+-static Property max77xpmic_properties[] = {
++static const Property max77xpmic_properties[] = {
+     DEFINE_PROP_UINT32("version", MAX77XPMICState, version, 0x35),
+-    DEFINE_PROP_END_OF_LIST(),
+ };
+ 
+-static void max77xpmic_class_init(ObjectClass *klass, void *data)
++static void max77xpmic_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     I2CSlaveClass *sc = I2C_SLAVE_CLASS(klass);
+diff --git a/hw/rtc/max77x.c b/hw/rtc/max77x.c
+index 997f452249..cd4720307b 100644
+--- a/hw/rtc/max77x.c
++++ b/hw/rtc/max77x.c
+@@ -20,7 +20,7 @@
+ #include "qemu/bcd.h"
+ #include "hw/i2c/i2c.h"
+ #include "qom/object.h"
+-#include "sysemu/rtc.h"
++#include "system/rtc.h"
+ #include "migration/vmstate.h"
+ 
+ #define TYPE_MAX77X "max77x"
+@@ -188,7 +188,7 @@ static int max77x_event(I2CSlave *i2c, enum i2c_event event)
+     return 0;
+ }
+ 
+-static void max77x_class_init(ObjectClass *klass, void *data)
++static void max77x_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     I2CSlaveClass *sc = I2C_SLAVE_CLASS(klass);
+diff --git a/hw/timer/arm_mptimer.c b/hw/timer/arm_mptimer.c
+index 9c5083fc2c..8698ddfed6 100644
+--- a/hw/timer/arm_mptimer.c
++++ b/hw/timer/arm_mptimer.c
+@@ -29,7 +29,7 @@
+ #include "qapi/error.h"
+ #include "qemu/module.h"
+ #include "hw/core/cpu.h"
+-#include "sysemu/runstate.h"
++#include "system/runstate.h"
+ 
+ #define PTIMER_POLICY                       \
+     (PTIMER_POLICY_WRAP_AFTER_ONE_PERIOD |  \
+diff --git a/include/hw/misc/fixedmem.h b/include/hw/misc/fixedmem.h
+index 0a91f5e9cc..b4495cefcf 100644
+--- a/include/hw/misc/fixedmem.h
++++ b/include/hw/misc/fixedmem.h
+@@ -10,8 +10,8 @@
+ #ifndef HW_MISC_FIXEDMEM_H
+ #define HW_MISC_FIXEDMEM_H
+ 
+-#include "hw/qdev-properties.h"
+-#include "hw/sysbus.h"
++#include "hw/core/qdev-properties.h"
++#include "hw/core/sysbus.h"
+ #include "qapi/error.h"
+ #include "qom/object.h"
+ 
+diff --git a/target/arm/ptw.c b/target/arm/ptw.c
+index 62c46919c7..a1ce4a6467 100644
+--- a/target/arm/ptw.c
++++ b/target/arm/ptw.c
+@@ -21,7 +21,7 @@
+ #include "internals.h"
+ #include "cpu-features.h"
+ 
+-#include "hw/boards.h"
++#include "hw/core/boards.h"
+ 
+ typedef struct S1Translate {
+     /*

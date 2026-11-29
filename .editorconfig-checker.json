@@ -7,7 +7,8 @@
     "^trusty/switch-tz\\.xml$",
     "^build/out/",
     "^optee/out/",
-    "^optee/linux/(kernel-4\\.9|nvidia|nvgpu|out)/"
+    "^optee/linux/(kernel-4\\.9|nvidia|nvgpu|out)/",
+    "^emulator/build/"
   ],
   "Disable": {
     "Indentation": true,

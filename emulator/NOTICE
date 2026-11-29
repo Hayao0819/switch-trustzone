@@ -1,0 +1,6 @@
+Both submodules are QEMU, GPL-2.0.
+  emulator/upstream  https://gitlab.com/qemu-project/qemu
+  emulator/fork      https://github.com/yellows8/tegra_qemu
+
+The patches in emulator/patches/ adapt the fork merged into upstream and keep
+the same licence.

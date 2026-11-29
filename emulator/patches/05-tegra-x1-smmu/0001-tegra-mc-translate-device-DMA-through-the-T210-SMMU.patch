@@ -1,0 +1,230 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Mon, 30 Nov 2026 02:55:24 +0900
+Subject: [PATCH] tegra/mc: translate device DMA through the T210 SMMU
+
+---
+ hw/arm/tegra2/axi/mc/mc.c       | 117 +++++++++++++++++++++++++++++++-
+ hw/arm/tegra2/axi/mc/mc.h       |   2 +
+ hw/arm/tegra2/include/devices.h |   1 +
+ hw/arm/tegra2/tegrax1.c         |   3 +
+ 4 files changed, 121 insertions(+), 2 deletions(-)
+
+diff --git a/hw/arm/tegra2/axi/mc/mc.c b/hw/arm/tegra2/axi/mc/mc.c
+index eda17ba2bc..e19587fff2 100644
+--- a/hw/arm/tegra2/axi/mc/mc.c
++++ b/hw/arm/tegra2/axi/mc/mc.c
+@@ -27,6 +27,8 @@
+ #include "iomap.h"
+ #include "tegra_trace.h"
+ #include "devices.h"
++#include "system/address-spaces.h"
++#include "qemu/log.h"
+ 
+ #define TYPE_TEGRA_MC "tegra.mc"
+ #define TEGRA_MC(obj) OBJECT_CHECK(tegra_mc, (obj), TYPE_TEGRA_MC)
+@@ -167,6 +169,7 @@ typedef struct tegra_mc_state {
+     DEFINE_REG32(client_activity_monitor_emem_0);
+     DEFINE_REG32(client_activity_monitor_emem_1);
+     uint32_t regs[TEGRA_MC_SIZE>>2];
++    uint32_t smmu_ptb[128];
+ } tegra_mc;
+ 
+ static const VMStateDescription vmstate_tegra_mc = {
+@@ -601,13 +604,24 @@ static uint32_t tegra_mc_regdef_tegrax1_reset_table[] = {
+     TEGRA_REGDEF_TABLE_RESET(MC_LATENCY_ALLOWANCE_HDA_0_0, 0x318, 0x00800024)
+ };
+ 
++/* T210 puts SMMU registers where Tegra2 had ARB_CFG, GART, RCOAL and BWSHARE. */
++static hwaddr tegra_mc_switch_offset(hwaddr offset)
++{
++    if (tegra_board >= TEGRAX1_BOARD &&
++        ((offset >= SMMU_CONFIG_OFFSET && offset < 0x40) ||
++         (offset >= 0x228 && offset <= 0x298))) {
++        return HWADDR_MAX;
++    }
++    return offset;
++}
++
+ static uint64_t tegra_mc_priv_read(void *opaque, hwaddr offset,
+                                    unsigned size)
+ {
+     tegra_mc *s = opaque;
+     uint64_t ret = 0;
+ 
+-    switch (offset) {
++    switch (tegra_mc_switch_offset(offset)) {
+     case ERR_STATUS_OFFSET:
+         ret = s->err_status.reg32;
+         break;
+@@ -981,6 +995,8 @@ static uint64_t tegra_mc_priv_read(void *opaque, hwaddr offset,
+         if (offset == s->emem_cfg_offset) ret = s->emem_cfg.reg32;
+         else if (offset == s->emem_adr_cfg_offset) ret = s->emem_adr_cfg.reg32;
+         else if (tegra_board >= TEGRAX1_BOARD && offset == SMMU_CONFIG_OFFSET) ret = s->smmu_config.reg32;
++        else if (tegra_board >= TEGRAX1_BOARD && offset == SMMU_PTB_DATA_OFFSET)
++            ret = s->smmu_ptb[s->regs[SMMU_PTB_ASID_OFFSET >> 2] & 0x7f];
+         else if (tegra_board >= TEGRAX1_BOARD && offset <= sizeof(s->regs)-4)
+             ret = s->regs[offset>>2];
+         break;
+@@ -996,7 +1012,7 @@ static void tegra_mc_priv_write(void *opaque, hwaddr offset,
+ {
+     tegra_mc *s = opaque;
+ 
+-    switch (offset) {
++    switch (tegra_mc_switch_offset(offset)) {
+     case ERR_STATUS_OFFSET:
+         TRACE_WRITE(s->iomem.addr, offset, s->err_status.reg32, value);
+         s->err_status.reg32 = value;
+@@ -1456,6 +1472,9 @@ static void tegra_mc_priv_write(void *opaque, hwaddr offset,
+             if (tegra_board >= TEGRAX1_BOARD && offset <= sizeof(s->regs)-4) {
+                 TRACE_WRITE(s->iomem.addr, offset, s->regs[offset>>2], value);
+                 s->regs[offset>>2] = value;
++                if (offset == SMMU_PTB_DATA_OFFSET) {
++                    s->smmu_ptb[s->regs[SMMU_PTB_ASID_OFFSET >> 2] & 0x7f] = value;
++                }
+ 
+                 tegra_mc *mc_chan = tegra_mc0_dev;
+                 mc_chan->regs[offset>>2] = value;
+@@ -1698,9 +1717,103 @@ static const TypeInfo tegra_mc_info = {
+     .class_init = tegra_mc_class_init,
+ };
+ 
++#define TYPE_TEGRA_SMMU_MR "tegra-smmu-iommu-memory-region"
++
++typedef struct TegraSMMUMR {
++    IOMMUMemoryRegion parent_obj;
++    hwaddr asid_reg;
++} TegraSMMUMR;
++
++#define SMMU_ATTR_MASK  0xe0000000
++#define SMMU_PDE_NEXT   (1U << 28)
++#define SMMU_PFN_MASK   0x0fffffffULL
++
++/* Returns false when the IOVA has no mapping; *pa is page-aligned. */
++static bool tegra_smmu_lookup(hwaddr asid_reg, hwaddr iova, hwaddr *pa)
++{
++    tegra_mc *s = tegra_mc_dev;
++    uint32_t asid_val = s->regs[asid_reg >> 2];
++    uint32_t asid, pde, pte;
++    hwaddr pdir;
++
++    if (!(s->smmu_config.reg32 & 1) || !(asid_val & (1U << 31))) {
++        *pa = iova & ~0xfffULL;
++        return true;
++    }
++
++    asid = (asid_val >> (extract64(iova, 32, 2) * 8)) & 0x7f;
++    pdir = (s->smmu_ptb[asid] & SMMU_PFN_MASK) << 12;
++    pde = address_space_ldl_le(&address_space_memory,
++                               pdir + extract64(iova, 22, 10) * 4,
++                               MEMTXATTRS_UNSPECIFIED, NULL);
++    if (!(pde & SMMU_ATTR_MASK)) {
++        goto fault;
++    }
++    if (!(pde & SMMU_PDE_NEXT)) {
++        *pa = ((pde & SMMU_PFN_MASK) << 12) + (iova & 0x3ff000);
++        return true;
++    }
++
++    pte = address_space_ldl_le(&address_space_memory,
++                               ((pde & SMMU_PFN_MASK) << 12) +
++                               extract64(iova, 12, 10) * 4,
++                               MEMTXATTRS_UNSPECIFIED, NULL);
++    if (!(pte & SMMU_ATTR_MASK)) {
++        goto fault;
++    }
++    *pa = (pte & SMMU_PFN_MASK) << 12;
++    return true;
++
++fault:
++    qemu_log_mask(LOG_GUEST_ERROR, "tegra.smmu: no mapping for 0x%" HWADDR_PRIx
++                  " (asid %u)\n", iova, asid);
++    return false;
++}
++
++static IOMMUTLBEntry tegra_smmu_translate(IOMMUMemoryRegion *iommu, hwaddr addr,
++                                          IOMMUAccessFlags flag, int iommu_idx)
++{
++    TegraSMMUMR *mr = container_of(iommu, TegraSMMUMR, parent_obj);
++    IOMMUTLBEntry entry = {
++        .target_as = &address_space_memory,
++        .iova = addr & ~0xfffULL,
++        .addr_mask = 0xfff,
++        .perm = IOMMU_RW,
++    };
++
++    if (!tegra_smmu_lookup(mr->asid_reg, addr, &entry.translated_addr)) {
++        entry.perm = IOMMU_NONE;
++    }
++    return entry;
++}
++
++MemoryRegion *tegra_smmu_dma_region(Object *owner, hwaddr asid_reg)
++{
++    TegraSMMUMR *mr = g_new0(TegraSMMUMR, 1);
++
++    memory_region_init_iommu(&mr->parent_obj, sizeof(*mr), TYPE_TEGRA_SMMU_MR,
++                             owner, "tegra.smmu", UINT64_MAX);
++    mr->asid_reg = asid_reg;
++    return MEMORY_REGION(&mr->parent_obj);
++}
++
++static void tegra_smmu_mr_class_init(ObjectClass *klass, const void *data)
++{
++    IOMMUMemoryRegionClass *imrc = IOMMU_MEMORY_REGION_CLASS(klass);
++
++    imrc->translate = tegra_smmu_translate;
++}
++
++static const TypeInfo tegra_smmu_mr_info = {
++    .name = TYPE_TEGRA_SMMU_MR,
++    .parent = TYPE_IOMMU_MEMORY_REGION,
++    .class_init = tegra_smmu_mr_class_init,
++};
++
+ static void tegra_mc_register_types(void)
+ {
+     type_register_static(&tegra_mc_info);
++    type_register_static(&tegra_smmu_mr_info);
+ }
+ 
+ type_init(tegra_mc_register_types)
+diff --git a/hw/arm/tegra2/axi/mc/mc.h b/hw/arm/tegra2/axi/mc/mc.h
+index 8159e84646..a942f113e9 100644
+--- a/hw/arm/tegra2/axi/mc/mc.h
++++ b/hw/arm/tegra2/axi/mc/mc.h
+@@ -29,6 +29,8 @@ typedef union err_status_u {
+ } err_status_t;
+ 
+ #define SMMU_CONFIG_OFFSET 0x10
++#define SMMU_PTB_ASID_OFFSET 0x1C
++#define SMMU_PTB_DATA_OFFSET 0x20
+ #define SMMU_CONFIG_RESET  0x00000000
+ typedef union smmu_config_u {
+     uint32_t reg32;
+diff --git a/hw/arm/tegra2/include/devices.h b/hw/arm/tegra2/include/devices.h
+index 88ac9a9384..0aa0c6783d 100644
+--- a/hw/arm/tegra2/include/devices.h
++++ b/hw/arm/tegra2/include/devices.h
+@@ -49,6 +49,7 @@ extern void * tegra_soctherm_dev;
+ extern void * tegra_avpcache_dev;
+ extern void * tegra_gpios_dev;
+ extern void * tegra_mc_dev;
++MemoryRegion *tegra_smmu_dma_region(Object *owner, hwaddr asid_reg);
+ extern void * tegra_mc0_dev;
+ extern void * tegra_mc1_dev;
+ extern void * tegra_pmc_dev;
+diff --git a/hw/arm/tegra2/tegrax1.c b/hw/arm/tegra2/tegrax1.c
+index c29bf2b30b..45643d160a 100644
+--- a/hw/arm/tegra2/tegrax1.c
++++ b/hw/arm/tegra2/tegrax1.c
+@@ -556,6 +556,9 @@ static void* tegra_init_sdmmc(int index, hwaddr base, qemu_irq irq, bool emmc, u
+     /* HOST_VERSION reads 0x0303 (vendor 3, spec 4.00) on T210. */
+     qdev_prop_set_uint8(tmpdev, "sd-spec-version", 4);
+     qdev_prop_set_uint8(tmpdev, "vendor-version", 3);
++    object_property_set_link(OBJECT(tmpdev), "dma",
++                             OBJECT(tegra_smmu_dma_region(qdev_get_machine(), 0xa94 + index * 4)),
++                             &error_fatal);
+     sysbus_realize_and_unref(SYS_BUS_DEVICE(tmpdev), &error_fatal);
+ 
+     //sysbus_mmio_map(SYS_BUS_DEVICE(tmpdev), 0, base);

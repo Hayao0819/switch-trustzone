@@ -12,7 +12,7 @@ usage() {
 	cat <<-EOF
 		Usage: ${0##*/} [-b BASE] [-c] [COMPONENT...]
 		Check out each component's submodule pin and apply its patches.
-		COMPONENT is tf-a, hekate, optee or linux; the default is all of them.
+		COMPONENT is tf-a, hekate, optee, linux or emulator; the default is all of them.
 
 		  -b BASE  TF-A tree: fork or upstream (default: $TFA_BASE)
 		  -c       only check; exit 0 if applied, 1 if at the pin, 2 otherwise
@@ -44,6 +44,8 @@ check_component() {
 
 	if [[ $_component == tf-a ]]; then
 		"$PROJECT_ROOT/tf-a/assemble.sh" -b "$TFA_BASE" -c || _status=$?
+	elif [[ $_component == emulator ]]; then
+		"$PROJECT_ROOT/emulator/assemble.sh" -c || _status=$?
 	else
 		_tree=$(component_tree "$_component")
 		_pin=$(submodule_pin "$_tree")
@@ -65,6 +67,10 @@ apply_component() {
 	local -a _patches
 	if [[ $_component == tf-a ]]; then
 		"$PROJECT_ROOT/tf-a/assemble.sh" -b "$TFA_BASE"
+		return
+	fi
+	if [[ $_component == emulator ]]; then
+		"$PROJECT_ROOT/emulator/assemble.sh"
 		return
 	fi
 	_tree=$(component_tree "$_component")
@@ -96,11 +102,11 @@ main() {
 	done
 	shift $((OPTIND - 1))
 	check_tfa_base "$TFA_BASE"
-	(($#)) || set -- tf-a hekate optee linux
+	(($#)) || set -- tf-a hekate optee linux emulator
 
 	for _component; do
 		case $_component in
-		tf-a | hekate | optee | linux) ;;
+		tf-a | hekate | optee | linux | emulator) ;;
 		*) usage_error "unknown component: $_component" ;;
 		esac
 	done

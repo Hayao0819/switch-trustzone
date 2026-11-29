@@ -1,0 +1,525 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Mon, 30 Nov 2026 02:55:25 +0900
+Subject: [PATCH] tegra/gpu: model the falcons and the PMU and FECS replies
+ nvgpu needs
+
+---
+ hw/arm/tegra2/ahb/gpu/gpu.c | 439 +++++++++++++++++++++++++++++++++---
+ 1 file changed, 403 insertions(+), 36 deletions(-)
+
+diff --git a/hw/arm/tegra2/ahb/gpu/gpu.c b/hw/arm/tegra2/ahb/gpu/gpu.c
+index 20ef031e8f..460e19e0d6 100644
+--- a/hw/arm/tegra2/ahb/gpu/gpu.c
++++ b/hw/arm/tegra2/ahb/gpu/gpu.c
+@@ -48,6 +48,14 @@
+ 
+ //#define TEGRA_GPU_DEBUG
+ 
++#define FALCON_MEM_SIZE 0x10000
++
++typedef struct TegraFalcon {
++    hwaddr base;
++    uint8_t imem[FALCON_MEM_SIZE];
++    uint8_t dmem[FALCON_MEM_SIZE];
++} TegraFalcon;
++
+ typedef struct tegra_gpu_state {
+     SysBusDevice parent_obj;
+ 
+@@ -56,6 +64,7 @@ typedef struct tegra_gpu_state {
+     MemoryRegion iomem;
+     AddressSpace dma_as;
+     uint32_t regs[0x2000000>>2];
++    TegraFalcon falcon[3];
+ } tegra_gpu;
+ 
+ static const VMStateDescription vmstate_tegra_gpu = {
+@@ -68,6 +77,336 @@ static const VMStateDescription vmstate_tegra_gpu = {
+     }
+ };
+ 
++/* Falcon microcontrollers: memory ports and IRQ registers. No code is run. */
++#define FALCON_PMU      0x10a000
++#define FALCON_FECS     0x409000
++#define FALCON_GPCCS    0x41a000
++
++#define FALCON_IRQSSET  0x000
++#define FALCON_IRQSCLR  0x004
++#define FALCON_IRQSTAT  0x008
++#define FALCON_IRQMSET  0x010
++#define FALCON_IRQMCLR  0x014
++#define FALCON_IRQMASK  0x018
++#define FALCON_IRQDEST  0x01c
++#define FALCON_CPUCTL   0x100
++#define FALCON_CPUCTL_ALIAS 0x130
++#define FALCON_HWCFG    0x108
++#define FALCON_DMATRFCMD 0x118
++#define FALCON_IMEMC    0x180
++#define FALCON_IMEMD    0x184
++#define FALCON_DMEMC    0x1c0
++#define FALCON_DMEMD    0x1c4
++#define FALCON_PORTS    4
++
++#define FALCON_MEMC_ADDR  0xfffc
++#define FALCON_MEMC_AINCW BIT(24)
++#define FALCON_MEMC_AINCR BIT(25)
++#define FALCON_IRQ_SWGEN0 BIT(6)
++
++#define PMU_QUEUE_HEAD(i) (0x10a4a0 + (i) * 4)
++#define PMU_QUEUE_TAIL(i) (0x10a4b0 + (i) * 4)
++#define PMU_MSGQ_HEAD     0x10a4c8
++#define PMU_MSGQ_TAIL     0x10a4cc
++
++#define FECS_CTXSW_MAILBOX(i)       (0x409800 + (i) * 4)
++#define FECS_CTXSW_MAILBOX_CLEAR(i) (0x409840 + (i) * 4)
++
++#define MC_INTR_0         0x100
++#define MC_INTR_EN_0      0x140
++#define MC_INTR_MASK_0    0x640
++#define MC_INTR_PMU       BIT(24)
++
++
++static TegraFalcon *tegra_gpu_falcon(tegra_gpu *s, hwaddr offset)
++{
++    for (int i = 0; i < ARRAY_SIZE(s->falcon); i++) {
++        if (offset >= s->falcon[i].base && offset < s->falcon[i].base + 0x1000) {
++            return &s->falcon[i];
++        }
++    }
++    return NULL;
++}
++
++static uint32_t *tegra_gpu_reg(tegra_gpu *s, hwaddr offset)
++{
++    return &s->regs[offset >> 2];
++}
++
++static void tegra_gpu_update_stall_irq(tegra_gpu *s)
++{
++    TegraFalcon *pmu = &s->falcon[0];
++    uint32_t pending = *tegra_gpu_reg(s, pmu->base + FALCON_IRQSTAT) &
++                       *tegra_gpu_reg(s, pmu->base + FALCON_IRQMASK) &
++                       *tegra_gpu_reg(s, pmu->base + FALCON_IRQDEST);
++    uint32_t *intr = tegra_gpu_reg(s, MC_INTR_0);
++
++    *intr = pending ? (*intr | MC_INTR_PMU) : (*intr & ~MC_INTR_PMU);
++    qemu_set_irq(s->irq_stall,
++                 (*intr & *tegra_gpu_reg(s, MC_INTR_MASK_0)) &&
++                 (*tegra_gpu_reg(s, MC_INTR_EN_0) & 1));
++}
++
++static uint32_t tegra_falcon_mem_access(TegraFalcon *f, uint32_t *memc,
++                                        uint8_t *mem, uint32_t *value,
++                                        bool write)
++{
++    uint32_t addr = *memc & FALCON_MEMC_ADDR;
++    uint32_t ret = 0;
++
++    if (write) {
++        stl_le_p(mem + addr, *value);
++        if (*memc & FALCON_MEMC_AINCW) {
++            addr += 4;
++        }
++    } else {
++        ret = ldl_le_p(mem + addr);
++        if (*memc & FALCON_MEMC_AINCR) {
++            addr += 4;
++        }
++    }
++    *memc = (*memc & ~FALCON_MEMC_ADDR) | (addr & FALCON_MEMC_ADDR);
++    return ret;
++}
++
++/* Returns true when the access was a falcon memory port access. */
++static bool tegra_falcon_port(tegra_gpu *s, TegraFalcon *f, hwaddr reg,
++                              uint32_t *value, bool write)
++{
++    for (int port = 0; port < FALCON_PORTS; port++) {
++        uint32_t *imemc = tegra_gpu_reg(s, f->base + FALCON_IMEMC + port * 16);
++        uint32_t *dmemc = tegra_gpu_reg(s, f->base + FALCON_DMEMC + port * 8);
++
++        if (reg == FALCON_IMEMD + port * 16) {
++            *value = tegra_falcon_mem_access(f, imemc, f->imem, value, write);
++            return true;
++        }
++        if (reg == FALCON_DMEMD + port * 8) {
++            *value = tegra_falcon_mem_access(f, dmemc, f->dmem, value, write);
++            return true;
++        }
++    }
++    return false;
++}
++
++/*
++ * PMU firmware stand-in: it announces its queues with an INIT message
++ * (pmu_init_msg_pmu_v1, the layout nvgpu uses for app version 20490253)
++ * and acknowledges PG commands.
++ */
++#define PMU_UNIT_REWIND 0x00
++#define PMU_UNIT_PG     0x03
++#define PMU_UNIT_INIT   0x07
++#define PMU_INIT_MSG_TYPE_PMU_INIT 0
++#define PMU_QUEUES      5
++#define PMU_MSGQ        4
++
++static const struct {
++    uint16_t offset, size;
++} pmu_queue[PMU_QUEUES] = {
++    { 0x1000, 0x400 }, { 0x1400, 0x400 }, { 0x1800, 0x100 },
++    { 0x1900, 0x100 }, { 0x1a00, 0x600 },
++};
++#define PMU_SW_MANAGED_OFFSET 0x2000
++#define PMU_SW_MANAGED_SIZE   0x6000
++#define PMU_PG_STAT_DMEM      0x8000
++
++static void tegra_pmu_post(tegra_gpu *s, uint8_t unit, uint8_t seq,
++                           const uint8_t *body, uint8_t len)
++{
++    TegraFalcon *pmu = &s->falcon[0];
++    uint32_t *head = tegra_gpu_reg(s, PMU_MSGQ_HEAD);
++    uint32_t start = pmu_queue[PMU_MSGQ].offset;
++    uint32_t end = start + pmu_queue[PMU_MSGQ].size;
++    uint8_t size = 4 + len;
++
++    if (*head < start || *head >= end) {
++        *head = start;
++    }
++    if (*head + ROUND_UP(size, 4) > end) {
++        uint8_t rewind[4] = { PMU_UNIT_REWIND, 4, 0, 0 };
++        memcpy(&pmu->dmem[*head], rewind, 4);
++        *head = start;
++    }
++    pmu->dmem[*head] = unit;
++    pmu->dmem[*head + 1] = size;
++    pmu->dmem[*head + 2] = 0;
++    pmu->dmem[*head + 3] = seq;
++    memcpy(&pmu->dmem[*head + 4], body, len);
++    *head += ROUND_UP(size, 4);
++
++    *tegra_gpu_reg(s, pmu->base + FALCON_IRQSTAT) |= FALCON_IRQ_SWGEN0;
++    tegra_gpu_update_stall_irq(s);
++}
++
++static void tegra_pmu_start(tegra_gpu *s)
++{
++    uint8_t init[4 + PMU_QUEUES * 6 + 4] = { PMU_INIT_MSG_TYPE_PMU_INIT };
++    uint8_t *q = &init[4];
++
++    for (int i = 0; i < PMU_QUEUES; i++, q += 6) {
++        stw_le_p(q, pmu_queue[i].size);
++        stw_le_p(q + 2, pmu_queue[i].offset);
++        q[4] = i;
++        if (i < PMU_MSGQ) {
++            *tegra_gpu_reg(s, PMU_QUEUE_HEAD(i)) = pmu_queue[i].offset;
++            *tegra_gpu_reg(s, PMU_QUEUE_TAIL(i)) = pmu_queue[i].offset;
++        }
++    }
++    stw_le_p(q, PMU_SW_MANAGED_OFFSET);
++    stw_le_p(q + 2, PMU_SW_MANAGED_SIZE);
++
++    *tegra_gpu_reg(s, PMU_MSGQ_HEAD) = pmu_queue[PMU_MSGQ].offset;
++    *tegra_gpu_reg(s, PMU_MSGQ_TAIL) = pmu_queue[PMU_MSGQ].offset;
++    tegra_pmu_post(s, PMU_UNIT_INIT, 0, init, sizeof(init));
++}
++
++static void tegra_pmu_command(tegra_gpu *s, const uint8_t *cmd)
++{
++    uint8_t unit = cmd[0], seq = cmd[3];
++    const uint8_t *body = cmd + 4;
++    uint8_t reply[8] = {};
++
++    qemu_log_mask(LOG_UNIMP, "tegra.gpu: PMU command unit 0x%x size %u type %u\n",
++                  unit, cmd[1], body[0]);
++    if (unit != PMU_UNIT_PG) {
++        memcpy(reply, body, MIN(cmd[1] - 4, sizeof(reply)));
++        tegra_pmu_post(s, unit, seq, reply, sizeof(reply));
++        return;
++    }
++    reply[0] = body[0];
++    reply[1] = body[1];
++    switch (body[0]) {
++    case 0: /* ELPG_CMD: INIT, DISALLOW, ALLOW, FREEZE, UNFREEZE */
++        stw_le_p(&reply[2], lduw_le_p(&body[2]) == 4 ? 5 : lduw_le_p(&body[2]));
++        tegra_pmu_post(s, unit, seq, reply, 4);
++        break;
++    case 1: /* ENG_BUF_LOAD: report the buffer as loaded */
++        reply[2] = body[2];
++        reply[3] = 0;
++        tegra_pmu_post(s, unit, seq, reply, 4);
++        break;
++    case 3: /* PG_STAT: statistics live at a fixed DMEM offset */
++        stl_le_p(&reply[4], PMU_PG_STAT_DMEM);
++        tegra_pmu_post(s, unit, seq, reply, 8);
++        break;
++    default:
++        memcpy(reply, body, MIN(cmd[1] - 4, sizeof(reply)));
++        tegra_pmu_post(s, unit, seq, reply, sizeof(reply));
++        break;
++    }
++}
++
++static void tegra_pmu_queue_kick(tegra_gpu *s, int q)
++{
++    TegraFalcon *pmu = &s->falcon[0];
++    uint32_t head = *tegra_gpu_reg(s, PMU_QUEUE_HEAD(q));
++    uint32_t *tail = tegra_gpu_reg(s, PMU_QUEUE_TAIL(q));
++    int guard = 64;
++
++    while (*tail != head && guard--) {
++        const uint8_t *cmd = &pmu->dmem[*tail & (FALCON_MEM_SIZE - 1)];
++
++        if (cmd[0] == PMU_UNIT_REWIND || cmd[1] < 4) {
++            *tail = pmu_queue[q].offset;
++            continue;
++        }
++        tegra_pmu_command(s, cmd);
++        *tail += ROUND_UP(cmd[1], 4);
++    }
++}
++
++static void tegra_gpu_falcon_reset(tegra_gpu *s)
++{
++    static const hwaddr bases[] = { FALCON_PMU, FALCON_FECS, FALCON_GPCCS };
++
++    for (int i = 0; i < ARRAY_SIZE(s->falcon); i++) {
++        s->falcon[i].base = bases[i];
++        memset(s->falcon[i].imem, 0, FALCON_MEM_SIZE);
++        memset(s->falcon[i].dmem, 0, FALCON_MEM_SIZE);
++        /* IMEM and DMEM sizes in 256-byte blocks. */
++        *tegra_gpu_reg(s, bases[i] + FALCON_HWCFG) =
++            (FALCON_MEM_SIZE >> 8) | ((FALCON_MEM_SIZE >> 8) << 9);
++    }
++}
++
++/* Returns true when the falcon handled the read itself. */
++static bool tegra_gpu_falcon_read(tegra_gpu *s, hwaddr offset, uint64_t *ret)
++{
++    TegraFalcon *f = tegra_gpu_falcon(s, offset);
++    uint32_t value = 0;
++
++    if (!f || !tegra_falcon_port(s, f, offset - f->base, &value, false)) {
++        return false;
++    }
++    *ret = value;
++    return true;
++}
++
++static bool tegra_gpu_falcon_write(tegra_gpu *s, hwaddr offset, uint32_t value)
++{
++    TegraFalcon *f = tegra_gpu_falcon(s, offset);
++    hwaddr reg;
++
++    if (!f) {
++        return false;
++    }
++    reg = offset - f->base;
++    if (tegra_falcon_port(s, f, reg, &value, true)) {
++        return true;
++    }
++    switch (reg) {
++    case FALCON_IRQSSET:
++        *tegra_gpu_reg(s, f->base + FALCON_IRQSTAT) |= value;
++        break;
++    case FALCON_IRQSCLR:
++        *tegra_gpu_reg(s, f->base + FALCON_IRQSTAT) &= ~value;
++        break;
++    case FALCON_IRQMSET:
++        *tegra_gpu_reg(s, f->base + FALCON_IRQMASK) |= value;
++        break;
++    case FALCON_IRQMCLR:
++        *tegra_gpu_reg(s, f->base + FALCON_IRQMASK) &= ~value;
++        break;
++    case FALCON_HWCFG:
++    case FALCON_IRQSTAT:
++    case FALCON_IRQMASK:
++        return true;
++    case FALCON_DMATRFCMD:
++        /* Transfers finish at once; nothing reads the loaded code. */
++        *tegra_gpu_reg(s, offset) = value | BIT(1);
++        return true;
++    default:
++        if (f == &s->falcon[0] && offset >= PMU_QUEUE_HEAD(0) &&
++            offset < PMU_QUEUE_HEAD(PMU_MSGQ)) {
++            *tegra_gpu_reg(s, offset) = value;
++            tegra_pmu_queue_kick(s, (offset - PMU_QUEUE_HEAD(0)) / 4);
++            return true;
++        }
++        if ((reg == FALCON_CPUCTL || reg == FALCON_CPUCTL_ALIAS) && (value & BIT(1))) {
++            *tegra_gpu_reg(s, offset) = value & ~BIT(1);
++            if (f == &s->falcon[0]) {
++                tegra_pmu_start(s);
++            } else if (f == &s->falcon[1]) {
++                /* ctxsw_mailbox(0) = eUcodeHandshakeInitComplete */
++                *tegra_gpu_reg(s, FECS_CTXSW_MAILBOX(0)) = 1;
++            }
++            return true;
++        }
++        if (f == &s->falcon[1] && offset >= FECS_CTXSW_MAILBOX_CLEAR(0) &&
++            offset < FECS_CTXSW_MAILBOX_CLEAR(16)) {
++            *tegra_gpu_reg(s, offset - FECS_CTXSW_MAILBOX_CLEAR(0) +
++                              FECS_CTXSW_MAILBOX(0)) &= ~value;
++            return true;
++        }
++        return false;
++    }
++    if (f == &s->falcon[0]) {
++        tegra_gpu_update_stall_irq(s);
++    }
++    return true;
++}
++
+ typedef union tegra_gpu_cmdhdr {
+     struct {
+         unsigned int method_address:12;
+@@ -502,6 +841,10 @@ static uint64_t tegra_gpu_priv_read(void *opaque, hwaddr offset,
+         return ret;
+     }
+ 
++    if (size == 4 && tegra_gpu_falcon_read(s, offset, &ret)) {
++        return ret;
++    }
++
+     if (offset+size <= sizeof(s->regs))
+         ret = s->regs[offset/sizeof(uint32_t)] & ((1ULL<<size*8)-1);
+ 
+@@ -526,6 +869,10 @@ static void tegra_gpu_priv_write(void *opaque, hwaddr offset,
+         return;
+     }
+ 
++    if (size == 4 && tegra_gpu_falcon_write(s, offset, value)) {
++        return;
++    }
++
+     // NOTE: Mailbox-ret values for sizes below are dummy values, not the proper values from hardware.
+ 
+     if (offset+size <= sizeof(s->regs)) {
+@@ -539,6 +886,11 @@ static void tegra_gpu_priv_write(void *opaque, hwaddr offset,
+                 TRACE_IRQ_RAISE(s->iomem.addr, s->irq_nonstall);
+             s->regs[0x20290>>2] = 0;
+         }
++        else if (offset == 0x2100 || offset == 0x40108 || offset == 0x40148 ||
++                 offset == 0x400100) { // fifo_intr_0, pbdma_intr_0/1, gr_intr: write 1 to clear
++            s->regs[offset>>2] &= ~value;
++            return;
++        }
+         else if (offset == 0x00002a00) { // fifo_intr_runlist_r
+             s->regs[offset>>2] &= ~value;
+             if (s->regs[offset>>2] == 0)
+@@ -550,18 +902,15 @@ static void tegra_gpu_priv_write(void *opaque, hwaddr offset,
+ 
+         s->regs[offset/sizeof(uint32_t)] = (s->regs[offset/sizeof(uint32_t)] & ~((1ULL<<size*8)-1)) | value;
+ 
+-        if ((offset == 0x00070000 || offset == 0x00070004 || offset == 0x00070010) && (value & BIT(0))) // flush_fb_flush/flush_l2_system_invalidate/flush_l2_flush_dirty_r pending
++        if (offset == MC_INTR_EN_0 || offset == MC_INTR_MASK_0)
++            tegra_gpu_update_stall_irq(s);
++
++        if ((offset == 0x00070000 || offset == 0x00070004 || offset == 0x0007000C || offset == 0x00070010) && (value & BIT(0))) // flush_fb_flush/flush_l2_system_invalidate/flush_l2_clean_comptags/flush_l2_flush_dirty_r pending
+             s->regs[offset>>2] &= ~(BIT(0) | BIT(1)); // Clear pending (from busy) and outstanding.
+         else if (offset == 0x100C80 && (value & BIT(12)))
+             s->regs[offset>>2] |= 0x1<<16;
+         else if (offset == 0x100C80+0x3C && (value & BIT(31)))
+             s->regs[0x100C80>>2] |= BIT(15);
+-        else if (offset == 0x10A004 && (value & BIT(4)))
+-            s->regs[0x10A008>>2] &= ~BIT(4);
+-        else if (offset == 0x10A100 && (value & BIT(1))) {
+-            s->regs[offset>>2] |= BIT(4);
+-            s->regs[0x10A040>>2] = 0;
+-        }
+         else if (offset == 0x137000) { // trim_sys_gpcpll_cfg: the PLL locks as soon as it is enabled
+             if (value & BIT(0))
+                 s->regs[offset>>2] |= BIT(17);
+@@ -572,37 +921,36 @@ static void tegra_gpu_priv_write(void *opaque, hwaddr offset,
+             s->regs[offset>>2] |= BIT(31);
+         else if (offset == 0x13701C && (value & BIT(31)))
+             s->regs[0x1328A0>>2] |= BIT(24);
+-        else if (offset == 0x409130 && (value & BIT(1)))
+-            s->regs[0x409800>>2] = 0x1; // gr_fecs_ctxsw_mailbox(0) = eUcodeHandshakeInitComplete
++        else if (offset == 0x404170 && (value & BIT(4))) // gr_fe_pwr_mode: the request completes at once
++            s->regs[offset>>2] &= ~BIT(4);
+         else if (offset == 0x409400 && (value & BIT(12)))
+             s->regs[offset>>2] &= ~BIT(12);
+         else if (offset == 0x409504) { // gr_fecs_method_push
+-            if (value == 0x00000004) { // gr_fecs_method_push_adr_halt_pipeline_v
+-                s->regs[(0x409800+(1*4))>>2] = 0x1; // gr_fecs_ctxsw_mailbox(1) = gr_fecs_ctxsw_mailbox_value_pass_v
+-            }
+-            else if (value == 0x00000003) { // gr_fecs_method_push_adr_bind_pointer_v
+-                s->regs[(0x409800+(0*4))>>2] = 0x10; // gr_fecs_ctxsw_mailbox(0)
+-            }
+-            else if (value == 0x00000009) { // gr_fecs_method_push_adr_wfi_golden_save_v
+-                s->regs[(0x409800+(0*4))>>2] = 0x1; // gr_fecs_ctxsw_mailbox(0)
+-            }
+-            else if (value == 0x00000015) { // gr_fecs_method_push_adr_restore_golden_v
+-                s->regs[(0x409800+(0*4))>>2] = 0x1; // gr_fecs_ctxsw_mailbox(0) = gr_fecs_ctxsw_mailbox_value_pass_v
+-            }
+-            else if (value == 0x00000010 || value == 0x00000016 || value == 0x00000025) { // gr_fecs_method_push_adr_discover_image_size_v, gr_fecs_method_push_adr_discover_zcull_image_size_v, gr_fecs_method_push_adr_discover_pm_image_size_v
+-                s->regs[(0x409800+(0*4))>>2] = 0x1; // gr_fecs_ctxsw_mailbox(0)
+-                //if (value == 0x00000010) s->regs[(0x409800+(0*4))>>2] = 0x4;
+-                // NOTE: These use the mailbox ret as size values.
+-            }
+-            else if (value == 0x00000030) { // gr_fecs_method_push_adr_discover_reglist_image_size_v
+-                s->regs[(0x409800+(0*4))>>2] = 0x1; // gr_fecs_ctxsw_mailbox(0)
+-                // NOTE: Mailbox ret is used as a size value.
+-            }
+-            else if (value == 0x00000031 || value == 0x00000032) { // gr_fecs_method_push_adr_set_reglist_bind_instance_v, gr_fecs_method_push_adr_set_reglist_virtual_address_v
+-                s->regs[(0x409800+(4*4))>>2] = 0x1; // gr_fecs_ctxsw_mailbox(4)
+-            }
+-            else if (value == 0x00000038 || value == 0x00000038) { // gr_fecs_method_push_adr_stop_ctxsw_v, gr_fecs_method_push_adr_start_ctxsw_v
+-                s->regs[(0x409800+(1*4))>>2] = 0x1; // gr_fecs_ctxsw_mailbox(1) = gr_fecs_ctxsw_mailbox_value_pass_v
++            uint32_t *mailbox = &s->regs[0x409800>>2]; // gr_fecs_ctxsw_mailbox(0..)
++
++            switch (value) {
++            case 0x03: // bind_pointer
++                mailbox[0] = 0x10;
++                break;
++            case 0x04: // halt_pipeline
++            case 0x38: // stop_ctxsw
++            case 0x39: // start_ctxsw
++                mailbox[1] = 0x1;
++                break;
++            /* Size queries return the size in mailbox 0; these are not the GM20B values. */
++            case 0x10: // discover_image_size
++                mailbox[0] = 0x10000;
++                break;
++            case 0x16: // discover_zcull_image_size
++            case 0x25: // discover_pm_image_size
++                mailbox[0] = 0x2000;
++                break;
++            case 0x30: // discover_reglist_image_size
++                mailbox[0] = 0x1000;
++                break;
++            default: // completion is reported as 1 in mailbox 0, also for mailbox 4 methods
++                mailbox[0] = 0x1;
++                break;
+             }
+         }
+         else if ((offset == 0x409A10 || offset == 0x409B00) && (value & 0x1F))
+@@ -639,8 +987,27 @@ static void tegra_gpu_priv_reset(DeviceState *dev)
+     s->regs[0x120074>>2] = 0x1;
+     s->regs[0x120078>>2] = 0x1;
+     s->regs[0x22430>>2] = 0x1;
+-    s->regs[0x22434>>2] = 0x1;
+     s->regs[0x22438>>2] = 0x1;
++
++    /* top_device_info: GR, then CE2 sharing runlist 0 (GRCE); one PBDMA serves it. */
++    s->regs[0x22700>>2] = 0x80000003;
++    s->regs[0x22704>>2] = 0x0006183e;
++    s->regs[0x22708>>2] = 0x8000000f;
++    s->regs[0x2270c>>2] = 0x04038e3e;
++    s->regs[0x2390>>2] = 0x1;
++
++    /* GM20B in Tegra X1: one GPC with two TPCs and two ZCULLs on one PES, one FBP with one LTC of two slices. */
++    s->regs[0x22434>>2] = 0x2;
++    s->regs[0x22450>>2] = 0x1;
++    s->regs[0x22454>>2] = 0x1;
++    s->regs[0x2245c>>2] = 0x2;
++    s->regs[0x502608>>2] = 0x2 | (0x2 << 16);
++    s->regs[0x500c30>>2] = 0x3;
++    /* ltc_ltcs_ltss_cbc_param: 4 comptags per 512-byte cache line, two slices. */
++    s->regs[0x17e280>>2] = 0x20000004;
++    s->regs[0x12006c>>2] = 0x1; /* pri_ringmaster_enum_ltc */
++
++    tegra_gpu_falcon_reset(s);
+ }
+ 
+ static const MemoryRegionOps tegra_gpu_mem_ops = {

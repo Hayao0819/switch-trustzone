@@ -1,0 +1,140 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Mon, 30 Nov 2026 02:55:24 +0900
+Subject: [PATCH] tegra/apb_dma: pace UART RX transfers by received data
+
+---
+ hw/arm/tegra2/ahb/apb_dma/apb_dma.c | 85 ++++++++++++++++++++++++++++-
+ 1 file changed, 84 insertions(+), 1 deletion(-)
+
+diff --git a/hw/arm/tegra2/ahb/apb_dma/apb_dma.c b/hw/arm/tegra2/ahb/apb_dma/apb_dma.c
+index 86077dec3e..9e1f48dcdf 100644
+--- a/hw/arm/tegra2/ahb/apb_dma/apb_dma.c
++++ b/hw/arm/tegra2/ahb/apb_dma/apb_dma.c
+@@ -25,6 +25,7 @@
+ #include "system/dma.h"
+ #include "qemu/cutils.h"
+ #include "qemu/log.h"
++#include "qemu/timer.h"
+ 
+ #include "apb_dma.h"
+ #include "iomap.h"
+@@ -50,6 +51,10 @@ typedef struct tegra_apb_dma_channel_state {
+     DEFINE_REG32(channel_apb_seq);
+     DEFINE_REG32(channel_wcount);
+     DEFINE_REG32(channel_word_transfer);
++    QEMUTimer *rx_timer;
++    void *owner;
++    uint32_t id;
++    uint32_t rx_bytes;
+ } tegra_apb_dma_channel;
+ 
+ static const VMStateDescription vmstate_tegra_apb_dma_channel = {
+@@ -189,6 +194,66 @@ static void tegra_apb_dma_get_channel(void *opaque, hwaddr *offset, tegra_apb_dm
+     if (out_id) *out_id = id;
+ }
+ 
++/* APB DMA requestors for UART A-D on T210. */
++static bool tegra_apb_dma_req_is_uart(uint32_t req_sel)
++{
++    return req_sel == 8 || req_sel == 9 || req_sel == 10 || req_sel == 19;
++}
++
++static void tegra_apb_dma_uart_rx(tegra_apb_dma *s, tegra_apb_dma_channel *channel)
++{
++    hwaddr apb = channel->channel_apb_ptr.reg32 & ~0x3;
++    hwaddr ahb = channel->channel_ahb_ptr.ahb_base << 2;
++    uint32_t total = ((channel->channel_wcount.reg32 >> 2) + 1) << 2;
++    uint8_t lsr, data;
++
++    /* The UART raises its DMA request only while its receive FIFO holds data. */
++    while (channel->rx_bytes < total) {
++        address_space_read(&address_space_memory, apb + 0x14,
++                           MEMTXATTRS_UNSPECIFIED, &lsr, 1);
++        if (!(lsr & 1)) {
++            break;
++        }
++        address_space_read(&address_space_memory, apb,
++                           MEMTXATTRS_UNSPECIFIED, &data, 1);
++        dma_memory_write(&address_space_memory, ahb + channel->rx_bytes, &data, 1,
++                         MEMTXATTRS_UNSPECIFIED);
++        channel->rx_bytes++;
++    }
++
++    channel->channel_dma_byte_sta.reg32 = channel->rx_bytes;
++    channel->channel_word_transfer.reg32 =
++        channel->rx_bytes >= 4 ? (channel->rx_bytes - 4) & ~3 : 0;
++
++    if (channel->rx_bytes < total) {
++        if (tegra_board >= TEGRAX1_BOARD) {
++            s->status.reg32 |= BIT(channel->id);
++        }
++        timer_mod(channel->rx_timer,
++                  qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + SCALE_MS);
++        return;
++    }
++
++    channel->channel_csr.enb = 0;
++    if (channel->channel_csr.ie_eoc) {
++        channel->channel_sta.ise_eoc = 1;
++    }
++    if (tegra_board >= TEGRAX1_BOARD) {
++        s->status.reg32 &= ~BIT(channel->id);
++    }
++}
++
++static void tegra_apb_dma_rx_timer(void *opaque)
++{
++    tegra_apb_dma_channel *channel = opaque;
++    tegra_apb_dma *s = channel->owner;
++
++    if (channel->channel_csr.enb) {
++        tegra_apb_dma_uart_rx(s, channel);
++        tegra_apb_dma_update_irq(s);
++    }
++}
++
+ static uint64_t tegra_apb_dma_priv_read(void *opaque, hwaddr offset,
+                                         unsigned size)
+ {
+@@ -375,7 +440,13 @@ static void tegra_apb_dma_priv_write(void *opaque, hwaddr offset,
+         TRACE_WRITE(s->iomem.addr, offset, channel->channel_csr.reg32, value);
+         channel->channel_csr.reg32 = value;
+ 
+-        if (channel->channel_csr.enb) { // Enable DMA transfer
++        if (!channel->channel_csr.enb) {
++            timer_del(channel->rx_timer);
++        } else if (channel->channel_csr.flow && !channel->channel_csr.dir &&
++                   tegra_apb_dma_req_is_uart(channel->channel_csr.req_sel)) {
++            channel->rx_bytes = 0;
++            tegra_apb_dma_uart_rx(s, channel);
++        } else { // Enable DMA transfer
+             size_t bus_size = 1 << channel->channel_apb_seq.apb_bus_width; // bus width in bytes
+             uint32_t wcount = (channel->channel_wcount.reg32>>2)+1;
+             uint32_t apb_ptr_reg = channel->channel_apb_ptr.reg32 & ~0x3;
+@@ -529,6 +600,10 @@ static void tegra_apb_dma_priv_reset(DeviceState *dev)
+         channel->channel_apb_seq.reg32 = CHANNEL_APB_SEQ_RESET;
+         channel->channel_wcount.reg32 = CHANNEL_WCOUNT_RESET;
+         channel->channel_word_transfer.reg32 = CHANNEL_WORD_TRANSFER_RESET;
++        channel->rx_bytes = 0;
++        if (channel->rx_timer) {
++            timer_del(channel->rx_timer);
++        }
+     }
+ }
+ 
+@@ -565,6 +640,14 @@ static void tegra_apb_dma_priv_realize(DeviceState *dev, Error **errp)
+ 
+     for (uint32_t i=0; i<MAX_CHANNELS; i++)
+         sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->channels[i].irq);
++
++    for (uint32_t i = 0; i < MAX_CHANNELS; i++) {
++        s->channels[i].owner = s;
++        s->channels[i].id = i;
++        s->channels[i].rx_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL,
++                                               tegra_apb_dma_rx_timer,
++                                               &s->channels[i]);
++    }
+ }
+ 
+ static void tegra_apb_dma_class_init(ObjectClass *klass, const void *data)

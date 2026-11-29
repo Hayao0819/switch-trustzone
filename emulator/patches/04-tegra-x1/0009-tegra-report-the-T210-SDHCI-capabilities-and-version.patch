@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Mon, 30 Nov 2026 02:55:24 +0900
+Subject: [PATCH] tegra: report the T210 SDHCI capabilities and version
+
+---
+ hw/arm/tegra2/tegrax1.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/hw/arm/tegra2/tegrax1.c b/hw/arm/tegra2/tegrax1.c
+index 9bd3beeabf..c29bf2b30b 100644
+--- a/hw/arm/tegra2/tegrax1.c
++++ b/hw/arm/tegra2/tegrax1.c
+@@ -552,7 +552,10 @@ static void* tegra_init_sdmmc(int index, hwaddr base, qemu_irq irq, bool emmc, u
+     DriveInfo *di;
+ 
+     void* tmpdev = qdev_new(TYPE_SYSBUS_SDHCI);
+-    qdev_prop_set_uint32(tmpdev, "capareg", 0x376c0c8c); // Value from hardware is 0x376cd08c. Workaround qemu BASECLKFREQ validation.
++    qdev_prop_set_uint32(tmpdev, "capareg", 0x376cd08c);
++    /* HOST_VERSION reads 0x0303 (vendor 3, spec 4.00) on T210. */
++    qdev_prop_set_uint8(tmpdev, "sd-spec-version", 4);
++    qdev_prop_set_uint8(tmpdev, "vendor-version", 3);
+     sysbus_realize_and_unref(SYS_BUS_DEVICE(tmpdev), &error_fatal);
+ 
+     //sysbus_mmio_map(SYS_BUS_DEVICE(tmpdev), 0, base);

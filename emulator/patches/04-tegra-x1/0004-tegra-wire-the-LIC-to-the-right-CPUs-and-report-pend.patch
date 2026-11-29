@@ -1,0 +1,175 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Mon, 30 Nov 2026 02:55:24 +0900
+Subject: [PATCH] tegra: wire the LIC to the right CPUs and report pending
+ interrupts in EVP
+
+---
+ hw/arm/tegra2/include/ictlr.h    |  2 ++
+ hw/arm/tegra2/irq_dispatcher.c   |  5 ++--
+ hw/arm/tegra2/ppsb/evp/evp.c     |  7 ++++++
+ hw/arm/tegra2/ppsb/ictlr/ictlr.c | 42 +++++++++++++++++++++++++++++++-
+ hw/arm/tegra2/tegrax1.c          |  8 +++---
+ 5 files changed, 57 insertions(+), 7 deletions(-)
+
+diff --git a/hw/arm/tegra2/include/ictlr.h b/hw/arm/tegra2/include/ictlr.h
+index a0ae6b8043..623793fce7 100644
+--- a/hw/arm/tegra2/include/ictlr.h
++++ b/hw/arm/tegra2/include/ictlr.h
+@@ -61,6 +61,8 @@ typedef struct tegra_ictlr_state {
+ 
+ void tegra_flow_on_irq(int cpu_id);
+ int tegra_ictlr_is_irq_pending_on_cpu(int cpu_id);
++int tegra_ictlr_pending_irq_index(int cpu_id, int fiq);
++int tegra_ictlr_fir_pending(int irq);
+ 
+ #define ICTLR_VIRQ_CPU_OFFSET 0x0
+ #define ICTLR_VIRQ_CPU_RESET  0x00000000
+diff --git a/hw/arm/tegra2/irq_dispatcher.c b/hw/arm/tegra2/irq_dispatcher.c
+index 027fc7791a..ffd8fea006 100644
+--- a/hw/arm/tegra2/irq_dispatcher.c
++++ b/hw/arm/tegra2/irq_dispatcher.c
+@@ -51,7 +51,8 @@ static void tegra_irq_dispatcher_set_irq_dev(void *opaque, int irq, int level)
+ 
+ //     TPRINT("%s irq=%d lvl=%d\n", __func__, irq, level);
+ 
+-    qemu_set_irq(qdev_get_gpio_in(DEVICE(gic_dev), irq), level);
++    qemu_set_irq(qdev_get_gpio_in(DEVICE(gic_dev), irq),
++                 level || tegra_ictlr_fir_pending(irq));
+     qemu_set_irq(qdev_get_gpio_in(DEVICE(ictlr), irq), level);
+ }
+ 
+@@ -71,7 +72,7 @@ static void tegra_irq_dispatcher_set_irq_gic(void *opaque, int irq, int level)
+ 
+     qemu_set_irq(s->cpu_irqs[cpu_id][ARM_CPU_IRQ], level);
+ 
+-    if (level && !tegra_cpu_is_powergated(cpu_id)) {
++    if (level) {
+         tegra_flow_on_irq(cpu_id);
+     }
+ }
+diff --git a/hw/arm/tegra2/ppsb/evp/evp.c b/hw/arm/tegra2/ppsb/evp/evp.c
+index 4bd712318a..6812ef60be 100644
+--- a/hw/arm/tegra2/ppsb/evp/evp.c
++++ b/hw/arm/tegra2/ppsb/evp/evp.c
+@@ -34,6 +34,7 @@
+ #include "iomap.h"
+ 
+ #include "evp.h"
++#include "ictlr.h"
+ 
+ #define TYPE_TEGRA_EVP "tegra.evp"
+ #define TEGRA_EVP(obj) OBJECT_CHECK(tegra_evp, (obj), TYPE_TEGRA_EVP)
+@@ -119,6 +120,12 @@ static uint64_t tegra_evp_priv_read(void *opaque, hwaddr offset,
+ 
+     hwaddr tmpoff = offset & 0xFF;
+     switch (tmpoff) {
++    case EVP_IRQ_STS_OFFSET:
++    case EVP_FIQ_STS_OFFSET:
++        ret = tegra_ictlr_pending_irq_index(tegra_evp_cpu_index(offset) ?
++                                            TEGRA_BPMP : TEGRA_CCPLEX_CORE0,
++                                            tmpoff == EVP_FIQ_STS_OFFSET);
++        break;
+     case EVP_RESET_VECTOR_OFFSET ... EVP_FIQ_VECTOR_OFFSET:
+     case EVP_PRI_IRQ_STS_OFFSET:
+     case EVP_PRI_FIQ_STS_OFFSET:
+diff --git a/hw/arm/tegra2/ppsb/ictlr/ictlr.c b/hw/arm/tegra2/ppsb/ictlr/ictlr.c
+index 23a3ebe9c4..6eb3833ca6 100644
+--- a/hw/arm/tegra2/ppsb/ictlr/ictlr.c
++++ b/hw/arm/tegra2/ppsb/ictlr/ictlr.c
+@@ -20,6 +20,7 @@
+ #define CONFIG_ARCH_TEGRA_21x_SOC
+ 
+ #include "tegra_common.h"
++#include "hw/core/cpu.h"
+ 
+ #include "qapi/error.h"
+ #include "qemu/error-report.h"
+@@ -75,7 +76,7 @@ int tegra_ictlr_is_irq_pending_on_cpu(int cpu_id)
+     int ret = 0;
+ 
+     g_assert(tegra_ictlr_dev != NULL);
+-    g_assert(cpu_id < s->num_cpu);
++    g_assert(cpu_id < s->num_cpu || cpu_id == TEGRA_BPMP);
+ 
+     switch (cpu_id) {
+     case TEGRA_CCPLEX_CORE0:
+@@ -96,6 +97,43 @@ int tegra_ictlr_is_irq_pending_on_cpu(int cpu_id)
+     return ret;
+ }
+ 
++static void tegra_ictlr_forward_fir(tegra_ictlr *s, int bank, uint32_t mask)
++{
++    for (; mask; mask &= mask - 1) {
++        int bit = ctz32(mask);
++        int level = ((s->fir[bank] | s->isr[bank]) >> bit) & 1;
++
++        qemu_set_irq(qdev_get_gpio_in(DEVICE(gic_dev), bank * 32 + bit), level);
++    }
++}
++
++int tegra_ictlr_fir_pending(int irq)
++{
++    tegra_ictlr *s = tegra_ictlr_dev;
++
++    return (s->fir[irq >> 5] >> (irq & 31)) & 1;
++}
++
++int tegra_ictlr_pending_irq_index(int cpu_id, int fiq)
++{
++    tegra_ictlr *s = tegra_ictlr_dev;
++    uint32_t *v;
++
++    if (cpu_id == TEGRA_BPMP) {
++        v = fiq ? s->vfiq_cop : s->virq_cop;
++    } else {
++        v = fiq ? s->vfiq_cpu[cpu_id] : s->virq_cpu[cpu_id];
++    }
++
++    for (uint32_t i = 0; i < s->num_banks; i++) {
++        if (v[i]) {
++            return i * 32 + ctz32(v[i]);
++        }
++    }
++
++    return 0x80;
++}
++
+ static void tegra_ictlr_update_irq(tegra_ictlr *s, uint32_t *virq, uint32_t *ier,
+                                    uint32_t *iep, int is_fiq, qemu_irq irq,
+                                    int bank)
+@@ -269,11 +307,13 @@ static void tegra_ictlr_write(void *opaque, hwaddr offset,
+     case ICTLR_FIR_SET_OFFSET:
+         TRACE_WRITE(s->iomem.addr + bank * 0x100, offset, s->fir[bank], value);
+         s->fir[bank] |= value;
++        tegra_ictlr_forward_fir(s, bank, value);
+         break;
+ 
+     case ICTLR_FIR_CLR_OFFSET:
+         TRACE_WRITE(s->iomem.addr + bank * 0x100, offset, s->fir[bank], value);
+         s->fir[bank] &= ~value;
++        tegra_ictlr_forward_fir(s, bank, value);
+         break;
+ 
+     case ICTLR_CPU_IER_SET_OFFSET:
+diff --git a/hw/arm/tegra2/tegrax1.c b/hw/arm/tegra2/tegrax1.c
+index f6ecaba76b..1139995807 100644
+--- a/hw/arm/tegra2/tegrax1.c
++++ b/hw/arm/tegra2/tegrax1.c
+@@ -768,12 +768,12 @@ static void __tegrax1_init(MachineState *machine)
+     sysbus_connect_irq(gicbusdev, TEGRA_CCPLEX_CORE3, DIRQ_INT(ARM_CPU_IRQ + 3));
+ 
+     /* CPU IRQ+FIQ */
+-    sysbus_connect_irq(lic, 0, DIRQ_INT(ARM_CPU_IRQ + 2));
+-    sysbus_connect_irq(lic, 1, DIRQ_INT(ARM_CPU_FIQ + 2));
++    sysbus_connect_irq(lic, 0, DIRQ_INT(ARM_CPU_IRQ + TEGRAX1_CCPLEX_NCORES));
++    sysbus_connect_irq(lic, 1, DIRQ_INT(ARM_CPU_FIQ + TEGRAX1_CCPLEX_NCORES));
+ 
+     /* COP IRQ+FIQ */
+-    sysbus_connect_irq(lic, 2, DIRQ_INT(ARM_CPU_IRQ + 4));
+-    sysbus_connect_irq(lic, 3, DIRQ_INT(ARM_CPU_FIQ + 4));
++    sysbus_connect_irq(lic, 2, DIRQ_INT(ARM_CPU_IRQ + 2 * TEGRAX1_CCPLEX_NCORES));
++    sysbus_connect_irq(lic, 3, DIRQ_INT(ARM_CPU_FIQ + 2 * TEGRAX1_CCPLEX_NCORES));
+ 
+     /* Cache controller */
+     //sysbus_create_simple("l2x0", TEGRA_ARM_PL310_BASE, NULL);

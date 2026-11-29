@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Sun, 29 Nov 2026 18:51:14 +0900
+Subject: [PATCH] hw/sd/sdhci: report spec 4.00 and use 128-bit ADMA2
+ descriptors in v4 mode
+
+---
+ hw/sd/sdhci-internal.h |  1 +
+ hw/sd/sdhci.c          | 24 +++++++++++++-----------
+ include/hw/sd/sdhci.h  |  1 +
+ 3 files changed, 15 insertions(+), 11 deletions(-)
+
+diff --git a/hw/sd/sdhci-internal.h b/hw/sd/sdhci-internal.h
+index 2116995dcc..aff6eaf18e 100644
+--- a/hw/sd/sdhci-internal.h
++++ b/hw/sd/sdhci-internal.h
+@@ -309,6 +309,7 @@ extern const VMStateDescription sdhci_vmstate;
+ 
+ #define DEFINE_SDHCI_COMMON_PROPERTIES(_state) \
+     DEFINE_PROP_UINT8("sd-spec-version", _state, sd_spec_version, 2), \
++    DEFINE_PROP_UINT8("vendor-version", _state, vendor_version, SDHC_HCVER_VENDOR), \
+     DEFINE_PROP_UINT8("uhs", _state, uhs_mode, UHS_NOT_SUPPORTED), \
+     \
+     /* Capabilities registers provide information on supported
+diff --git a/hw/sd/sdhci.c b/hw/sd/sdhci.c
+index 4d9b0edb71..335816d005 100644
+--- a/hw/sd/sdhci.c
++++ b/hw/sd/sdhci.c
+@@ -729,7 +729,15 @@ static void get_adma_description(SDHCIState *s, ADMADescr *dscr)
+     uint32_t adma1 = 0;
+     uint64_t adma2 = 0;
+     hwaddr entry_addr = (hwaddr)s->admasysaddr;
+-    switch (SDHC_DMA_TYPE(s->hostctl1)) {
++    /* Version 4 selects the descriptor width with 64-bit Addressing, not DMA Select. */
++    bool v4_64 = FIELD_EX32(s->hostctl2, SDHC_HOSTCTL2, VERSION4) &&
++                 FIELD_EX32(s->hostctl2, SDHC_HOSTCTL2, ADDRESSING_64);
++    int type = SDHC_DMA_TYPE(s->hostctl1);
++
++    if (v4_64 && type == SDHC_CTRL_ADMA2_32) {
++        type = SDHC_CTRL_ADMA2_64;
++    }
++    switch (type) {
+     case SDHC_CTRL_ADMA2_32:
+         dma_memory_read(s->dma_as, entry_addr, &adma2, sizeof(adma2),
+                         MEMTXATTRS_UNSPECIFIED);
+@@ -766,13 +774,7 @@ static void get_adma_description(SDHCIState *s, ADMADescr *dscr)
+                         MEMTXATTRS_UNSPECIFIED);
+         dscr->addr = le64_to_cpu(dscr->addr);
+         dscr->attr &= (uint8_t) ~0xC0;
+-        /* Version 4 with 64-bit addressing pads the descriptor to 128 bits. */
+-        if (FIELD_EX32(s->hostctl2, SDHC_HOSTCTL2, VERSION4) &&
+-            FIELD_EX32(s->hostctl2, SDHC_HOSTCTL2, ADDRESSING_64)) {
+-            dscr->incr = 16;
+-        } else {
+-            dscr->incr = 12;
+-        }
++        dscr->incr = v4_64 ? 16 : 12;
+         break;
+     }
+ }
+@@ -1421,13 +1423,13 @@ static void sdhci_init_readonly_registers(SDHCIState *s, Error **errp)
+     ERRP_GUARD();
+ 
+     switch (s->sd_spec_version) {
+-    case 2 ... 3:
++    case 2 ... 4:
+         break;
+     default:
+-        error_setg(errp, "Only Spec v2/v3 are supported");
++        error_setg(errp, "Only Spec v2/v3/v4 are supported");
+         return;
+     }
+-    s->version = (SDHC_HCVER_VENDOR << 8) | (s->sd_spec_version - 1);
++    s->version = (s->vendor_version << 8) | (s->sd_spec_version - 1);
+ 
+     sdhci_check_capareg(s, errp);
+     if (*errp) {
+diff --git a/include/hw/sd/sdhci.h b/include/hw/sd/sdhci.h
+index a9da6203fc..8b646282b4 100644
+--- a/include/hw/sd/sdhci.h
++++ b/include/hw/sd/sdhci.h
+@@ -97,6 +97,7 @@ struct SDHCIState {
+     bool pending_insert_quirk; /* Quirk for Raspberry Pi card insert int */
+     uint32_t quirks;
+     uint8_t sd_spec_version;
++    uint8_t vendor_version;
+     uint8_t uhs_mode;
+     /*
+      * Write Protect pin default active low for detecting SD card

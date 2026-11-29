@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Fri, 27 Nov 2026 17:58:12 +0900
+Subject: [PATCH] hw/sd: accept the commands hekate, U-Boot and L4T send
+
+hekate sends SEND_IF_COND with the PCIe 1.2V bit set, which the card
+rejected, so it fell back to byte addressing. L4T enables Host Version 4
+with 64-bit addressing and uses 128-bit ADMA2 descriptors. U-Boot
+resumes an SDMA transfer paused at the buffer boundary by rewriting
+SDMASYSAD, which was ignored while the transfer was active.
+---
+ hw/sd/sd.c             |  9 ++++++---
+ hw/sd/sdhci-internal.h |  1 +
+ hw/sd/sdhci.c          | 15 ++++++++++++---
+ 3 files changed, 19 insertions(+), 6 deletions(-)
+
+diff --git a/hw/sd/sd.c b/hw/sd/sd.c
+index 91b535ae12..5d244be436 100644
+--- a/hw/sd/sd.c
++++ b/hw/sd/sd.c
+@@ -1831,18 +1831,21 @@ static sd_rsp_type_t sd_cmd_DE_SELECT_CARD(SDState *sd, SDRequest req)
+ /* CMD8 */
+ static sd_rsp_type_t sd_cmd_SEND_IF_COND(SDState *sd, SDRequest req)
+ {
++    uint32_t vhs;
++
+     if (sd->state != sd_idle_state) {
+         return sd_invalid_state_for_cmd(sd, req);
+     }
+     sd->vhs = 0;
+ 
+-    /* No response if not exactly one VHS bit is set.  */
+-    if (!(req.arg >> 8) || (req.arg >> (ctz32(req.arg & ~0xff) + 1))) {
++    /* No response unless exactly one VHS bit is set; the PCIe bits above stay clear. */
++    vhs = extract32(req.arg, 8, 4);
++    if (!vhs || (vhs & (vhs - 1))) {
+         return sd_is_spi(sd) ? sd_r7 : sd_r0;
+     }
+ 
+     /* Accept.  */
+-    sd->vhs = req.arg;
++    sd->vhs = req.arg & 0xfff;
+     return sd_r7;
+ }
+ 
+diff --git a/hw/sd/sdhci-internal.h b/hw/sd/sdhci-internal.h
+index 4aeed120bf..2116995dcc 100644
+--- a/hw/sd/sdhci-internal.h
++++ b/hw/sd/sdhci-internal.h
+@@ -201,6 +201,7 @@ FIELD(SDHC_HOSTCTL2, UHS_II_ENA,       8, 1); /* since v4 */
+ FIELD(SDHC_HOSTCTL2, ADMA2_LENGTH,    10, 1); /* since v4 */
+ FIELD(SDHC_HOSTCTL2, CMD23_ENA,       11, 1); /* since v4 */
+ FIELD(SDHC_HOSTCTL2, VERSION4,        12, 1); /* since v4 */
++FIELD(SDHC_HOSTCTL2, ADDRESSING_64,   13, 1); /* since v4 */
+ FIELD(SDHC_HOSTCTL2, ASYNC_INT,       14, 1);
+ FIELD(SDHC_HOSTCTL2, PRESET_ENA,      15, 1);
+ 
+diff --git a/hw/sd/sdhci.c b/hw/sd/sdhci.c
+index 49101d4267..4d9b0edb71 100644
+--- a/hw/sd/sdhci.c
++++ b/hw/sd/sdhci.c
+@@ -766,7 +766,13 @@ static void get_adma_description(SDHCIState *s, ADMADescr *dscr)
+                         MEMTXATTRS_UNSPECIFIED);
+         dscr->addr = le64_to_cpu(dscr->addr);
+         dscr->attr &= (uint8_t) ~0xC0;
+-        dscr->incr = 12;
++        /* Version 4 with 64-bit addressing pads the descriptor to 128 bits. */
++        if (FIELD_EX32(s->hostctl2, SDHC_HOSTCTL2, VERSION4) &&
++            FIELD_EX32(s->hostctl2, SDHC_HOSTCTL2, ADDRESSING_64)) {
++            dscr->incr = 16;
++        } else {
++            dscr->incr = 12;
++        }
+         break;
+     }
+ }
+@@ -1185,7 +1191,9 @@ sdhci_write(void *opaque, hwaddr offset, uint64_t val, unsigned size)
+ 
+     switch (offset & ~0x3) {
+     case SDHC_SYSAD:
+-        if (!TRANSFERRING_DATA(s->prnsts)) {
++        /* An SDMA transfer paused at the buffer boundary resumes on this write. */
++        if (!TRANSFERRING_DATA(s->prnsts) ||
++            (SDHC_DMA_TYPE(s->hostctl1) == SDHC_CTRL_SDMA && s->blkcnt)) {
+             s->sdmasysad = (s->sdmasysad & mask) | value;
+             MASKED_WRITE(s->sdmasysad, mask, value);
+             /* Writing to last byte of sdmasysad might trigger transfer */
+@@ -1362,7 +1370,8 @@ sdhci_write(void *opaque, hwaddr offset, uint64_t val, unsigned size)
+              * VERSION4 is writable even without UHS-I. Preserve all other
+              * Host Control 2 bits when UHS-I is not supported.
+              */
+-            uint16_t independent = R_SDHC_HOSTCTL2_VERSION4_MASK;
++            uint16_t independent = R_SDHC_HOSTCTL2_VERSION4_MASK |
++                                   R_SDHC_HOSTCTL2_ADDRESSING_64_MASK;
+ 
+             hostctl2_mask |= ~independent;
+             hostctl2_value &= independent;

@@ -12,10 +12,11 @@ usage() {
 	cat <<-EOF
 		Usage: ${0##*/} [-b BASE] [-d SUBDIR] [COMPONENT...]
 		Replace a component's patch files with the commits on top of its pin.
-		COMPONENT is tf-a, hekate, optee or linux; the default is all of them.
+		COMPONENT is tf-a, hekate, optee, linux or emulator; the default is all of them.
 		A commit goes to the subdirectory that already holds a patch with its
 		subject; subdirectories that get no commit are left as they are. A component
-		without patches gets them directly in its patch directory. TF-A writes its
+		without patches gets them directly in its patch directory. The
+		emulator series starts after the merge of emulator/fork. TF-A writes its
 		-upstream subdirectories from tf-a/upstream, skipping the commits replayed
 		from the fork, and the others from tf-a/fork.
 
@@ -43,6 +44,7 @@ refresh_component() {
 		;;
 	esac
 	_pin=$(submodule_pin "$_tree")
+	[[ $_component != emulator ]] || _pin=$(git -C "$PROJECT_ROOT/$_tree" rev-list --merges -1 HEAD)
 
 	for _patch in "$_patch_dir"/*.patch "$_patch_dir"/*/*.patch; do
 		_subdir=$(dirname -- "$_patch")
@@ -101,11 +103,11 @@ main() {
 	shift $((OPTIND - 1))
 	check_tfa_base "$TFA_BASE"
 	[[ -z $_new_subdir || $_new_subdir =~ ^/[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]] || usage_error "bad subdirectory: ${_new_subdir#/}"
-	(($#)) || set -- tf-a hekate optee linux
+	(($#)) || set -- tf-a hekate optee linux emulator
 
 	for _component; do
 		case $_component in
-		tf-a | hekate | optee | linux) ;;
+		tf-a | hekate | optee | linux | emulator) ;;
 		*) usage_error "unknown component: $_component" ;;
 		esac
 	done

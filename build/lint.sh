@@ -58,7 +58,7 @@ check_flake_pin() {
 	fi
 }
 
-mapfile -t SHELL_FILES < <(find build demo hekate optee tf-a trusty \
+mapfile -t SHELL_FILES < <(find build demo emulator hekate optee tf-a trusty \
 	-path 'hekate/upstream' -prune -o \
 	-path 'optee/upstream' -prune -o \
 	-path 'optee/out' -prune -o \
@@ -66,11 +66,14 @@ mapfile -t SHELL_FILES < <(find build demo hekate optee tf-a trusty \
 	-path 'optee/linux/nvidia' -prune -o \
 	-path 'optee/linux/nvgpu' -prune -o \
 	-path 'optee/linux/out' -prune -o \
+	-path 'emulator/upstream' -prune -o \
+	-path 'emulator/fork' -prune -o \
+	-path 'emulator/build' -prune -o \
 	-path 'tf-a/fork' -prune -o \
 	-path 'tf-a/upstream' -prune -o \
 	-name '*.sh' -type f -print | sort)
 mapfile -t C_SOURCE_FILES < <(printf '%s\n' demo/*.c)
-mapfile -t MARKDOWN_FILES < <(find . -name '*.md' -not -path './*/upstream/*' -not -path './*/fork/*' -not -path './optee/linux/*/*' -not -path './.git/*' | sort)
+mapfile -t MARKDOWN_FILES < <(find . -name '*.md' -not -path './*/upstream/*' -not -path './*/fork/*' -not -path './*/build/*' -not -path './optee/linux/*/*' -not -path './.git/*' | sort)
 mapfile -t NIX_FILES < <(find . -name '*.nix' -not -path './.git/*' | sort)
 
 run_check shellcheck shellcheck -x "${SHELL_FILES[@]}"

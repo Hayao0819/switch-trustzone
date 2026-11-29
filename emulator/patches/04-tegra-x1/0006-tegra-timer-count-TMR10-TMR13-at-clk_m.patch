@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Mon, 30 Nov 2026 02:55:24 +0900
+Subject: [PATCH] tegra/timer: count TMR10-TMR13 at clk_m
+
+---
+ hw/arm/tegra2/ppsb/timer/timer.c |  3 ++-
+ hw/arm/tegra2/ppsb/timer/timer.h |  1 +
+ hw/arm/tegra2/tegrax1.c          | 13 ++++++++++++-
+ 3 files changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/hw/arm/tegra2/ppsb/timer/timer.c b/hw/arm/tegra2/ppsb/timer/timer.c
+index 0425da67d0..2712c07ccf 100644
+--- a/hw/arm/tegra2/ppsb/timer/timer.c
++++ b/hw/arm/tegra2/ppsb/timer/timer.c
+@@ -183,12 +183,13 @@ static void tegra_timer_priv_realize(DeviceState *dev, Error **errp)
+ 
+     s->ptimer = ptimer_init(tegra_timer_alarm, s, PTIMER_POLICY);
+     ptimer_transaction_begin(s->ptimer);
+-    ptimer_set_freq(s->ptimer, 1000000 * SCALE);
++    ptimer_set_freq(s->ptimer, s->freq * SCALE);
+     ptimer_transaction_commit(s->ptimer);
+ }
+ 
+ static const Property tegra_timer_properties[] = {
+     DEFINE_PROP_UINT32("id", tegra_timer, id, 0), \
++    DEFINE_PROP_UINT32("freq", tegra_timer, freq, 1000000),
+ };
+ 
+ static void tegra_timer_class_init(ObjectClass *klass, const void *data)
+diff --git a/hw/arm/tegra2/ppsb/timer/timer.h b/hw/arm/tegra2/ppsb/timer/timer.h
+index bedfed01ab..069a58544a 100644
+--- a/hw/arm/tegra2/ppsb/timer/timer.h
++++ b/hw/arm/tegra2/ppsb/timer/timer.h
+@@ -61,6 +61,7 @@ typedef struct tegra_timer_state {
+     qemu_irq irq;
+     int irq_sts;
+     uint32_t id;
++    uint32_t freq;
+     bool pcr_read;
+ } tegra_timer;
+ 
+diff --git a/hw/arm/tegra2/tegrax1.c b/hw/arm/tegra2/tegrax1.c
+index 1139995807..9da577dcb2 100644
+--- a/hw/arm/tegra2/tegrax1.c
++++ b/hw/arm/tegra2/tegrax1.c
+@@ -582,7 +582,18 @@ static void* tegra_init_obj_simple(hwaddr base, qemu_irq irq, const char *name,
+ 
+ static void* tegra_init_timer(hwaddr base, qemu_irq irq, uint32_t id)
+ {
+-    return tegra_init_obj(base, irq, "tegra.timer", "id", id, false);
++    void *tmpdev = qdev_new("tegra.timer");
++
++    qdev_prop_set_uint32(tmpdev, "id", id);
++    /* TMR10-13 count at clk_m on T210; the Linux per-CPU timers rely on it. */
++    if (id >= 10) {
++        qdev_prop_set_uint32(tmpdev, "freq", SYSTEM_TICK_FREQ);
++    }
++    sysbus_realize_and_unref(SYS_BUS_DEVICE(tmpdev), &error_fatal);
++    sysbus_mmio_map(SYS_BUS_DEVICE(tmpdev), 0, base);
++    sysbus_connect_irq(SYS_BUS_DEVICE(tmpdev), 0, irq);
++
++    return tmpdev;
+ }
+ 
+ static void* tegra_init_pmic(I2CBus *bus, uint8_t addr, uint32_t version)

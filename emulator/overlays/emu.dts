@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: MIT
+//
+// Devices the emulator does not model yet; each fragment goes once its model does.
+
+/dts-v1/;
+/plugin/;
+
+/ {
+	fragment@0 {
+		target-path = "/pcie@1003000";
+		__overlay__ { status = "disabled"; };
+	};
+	fragment@1 {
+		target-path = "/spi@7000da00/imu@0";
+		__overlay__ { status = "disabled"; };
+	};
+	fragment@2 {
+		target-path = "/hda@70030000";
+		__overlay__ { status = "disabled"; };
+	};
+};

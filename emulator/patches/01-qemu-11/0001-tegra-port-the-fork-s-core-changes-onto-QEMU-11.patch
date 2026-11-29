@@ -1,0 +1,234 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Fri, 27 Nov 2026 17:02:47 +0900
+Subject: [PATCH] tegra: port the fork's core changes onto QEMU 11
+
+The merge keeps upstream wherever it conflicts with tegra_qemu. Put the
+fork's changes back in the current form of that code: TB lookup by
+pc, the tegra2 subdirectory, the Cortex-A9 search in a9mpcore, GIC CPU
+remapping on top of first-cpu-index, the single-reset SD property, SDMA
+multi-block transfers, the RNDIS USB IDs, the NOCP15 feature check, a
+weak WFE helper and unconditional WFE translation.
+---
+ accel/tcg/cpu-exec.c       |  4 ++--
+ accel/tcg/translate-all.c  |  4 +---
+ hw/arm/meson.build         |  4 ++++
+ hw/cpu/a9mpcore.c          | 12 +++++++++---
+ hw/intc/arm_gic.c          |  2 +-
+ hw/intc/arm_gic_common.c   |  8 ++++++++
+ hw/sd/sd.c                 |  5 +++++
+ hw/sd/sdhci.c              |  4 ++--
+ hw/usb/dev-network.c       |  2 ++
+ target/arm/helper.c        |  3 ++-
+ target/arm/tcg/op_helper.c |  2 +-
+ target/arm/tcg/translate.c |  2 +-
+ 12 files changed, 38 insertions(+), 14 deletions(-)
+
+diff --git a/accel/tcg/cpu-exec.c b/accel/tcg/cpu-exec.c
+index b2f4c80b55..14ff07aed7 100644
+--- a/accel/tcg/cpu-exec.c
++++ b/accel/tcg/cpu-exec.c
+@@ -163,7 +163,7 @@ static bool tb_lookup_cmp(const void *p, const void *d)
+     const TranslationBlock *tb = p;
+     const struct tb_desc *desc = d;
+ 
+-    if ((tb_cflags(tb) & CF_PCREL || tb->pc == desc->s.pc) &&
++    if (tb->pc == desc->s.pc &&
+         tb_page_addr0(tb) == desc->page_addr0 &&
+         tb->cs_base == desc->s.cs_base &&
+         tb->flags == desc->s.flags &&
+@@ -208,7 +208,7 @@ static TranslationBlock *tb_htable_lookup(CPUState *cpu, TCGTBCPUState s)
+         return NULL;
+     }
+     desc.page_addr0 = phys_pc;
+-    h = tb_hash_func(phys_pc, (s.cflags & CF_PCREL ? 0 : s.pc),
++    h = tb_hash_func(phys_pc, s.pc,
+                      s.flags, s.cs_base, s.cflags);
+     return qht_lookup_custom(&tb_ctx.htable, &desc, h, tb_lookup_cmp);
+ }
+diff --git a/accel/tcg/translate-all.c b/accel/tcg/translate-all.c
+index 328d96aba3..b2af125570 100644
+--- a/accel/tcg/translate-all.c
++++ b/accel/tcg/translate-all.c
+@@ -303,9 +303,7 @@ TranslationBlock *tb_gen_code(CPUState *cpu, TCGTBCPUState s)
+ 
+     gen_code_buf = tcg_ctx->code_gen_ptr;
+     tb->tc.ptr = tcg_splitwx_to_rx(gen_code_buf);
+-    if (!(s.cflags & CF_PCREL)) {
+-        tb->pc = s.pc;
+-    }
++    tb->pc = s.pc;
+     tb->cs_base = s.cs_base;
+     tb->flags = s.flags;
+     tb->cflags = s.cflags;
+diff --git a/hw/arm/meson.build b/hw/arm/meson.build
+index 4233a800be..a04e86bafc 100644
+--- a/hw/arm/meson.build
++++ b/hw/arm/meson.build
+@@ -112,4 +112,8 @@ arm_common_ss.add(when: 'CONFIG_VEXPRESS', if_true: files('vexpress.c'))
+ 
+ arm_common_ss.add(files('boot.c'))
+ 
++if 'CONFIG_TEGRA2' in config_devices
++	subdir('tegra2')
++endif
++
+ hw_common_arch += {'arm': arm_common_ss}
+diff --git a/hw/cpu/a9mpcore.c b/hw/cpu/a9mpcore.c
+index 5ae025dfa3..4926091591 100644
+--- a/hw/cpu/a9mpcore.c
++++ b/hw/cpu/a9mpcore.c
+@@ -56,14 +56,20 @@ static void a9mp_priv_realize(DeviceState *dev, Error **errp)
+     CPUState *csX;
+     Object *cpuobj = NULL, *tmpobj;
+ 
++    CPU_FOREACH(csX) {
++        tmpobj = OBJECT(csX);
++        if (strcmp(object_get_typename(tmpobj), ARM_CPU_TYPE_NAME("cortex-a9"))==0) {
++            cpuobj = tmpobj;
++            break;
++        }
++    }
++
+     if (s->num_irq < 32 || s->num_irq > 256) {
+         error_setg(errp, "Property 'num-irq' must be between 32 and 256");
+         return;
+     }
+ 
+-    cpu0 = qemu_get_cpu(0);
+-    cpuobj = OBJECT(cpu0);
+-    if (strcmp(object_get_typename(cpuobj), ARM_CPU_TYPE_NAME("cortex-a9"))) {
++    if (cpuobj == NULL) {
+         /* We might allow Cortex-A5 once we model it */
+         error_setg(errp,
+                    "Cortex-A9MPCore peripheral can only use Cortex-A9 CPU");
+diff --git a/hw/intc/arm_gic.c b/hw/intc/arm_gic.c
+index 039e97d81e..dec96acd64 100644
+--- a/hw/intc/arm_gic.c
++++ b/hw/intc/arm_gic.c
+@@ -68,7 +68,7 @@ static inline int gic_get_remap_cpu(GICState *s, int cpu)
+ static inline int gic_get_current_cpu(GICState *s)
+ {
+     if (!qtest_enabled() && s->num_cpu > 1) {
+-        return current_cpu->cpu_index - s->first_cpu_index;
++        return gic_get_remap_cpu(s, current_cpu->cpu_index) - s->first_cpu_index;
+     }
+     return 0;
+ }
+diff --git a/hw/intc/arm_gic_common.c b/hw/intc/arm_gic_common.c
+index b284a4d6b2..135b890610 100644
+--- a/hw/intc/arm_gic_common.c
++++ b/hw/intc/arm_gic_common.c
+@@ -362,6 +362,14 @@ static const Property arm_gic_common_properties[] = {
+     /* True if the GIC should implement the virtualization extensions */
+     DEFINE_PROP_BOOL("has-virtualization-extensions", GICState, virt_extn, 0),
+     DEFINE_PROP_UINT32("num-priority-bits", GICState, n_prio_bits, 8),
++    DEFINE_PROP_INT32("cpu-remap0", GICState, cpu_remap[0], -1),
++    DEFINE_PROP_INT32("cpu-remap1", GICState, cpu_remap[1], -1),
++    DEFINE_PROP_INT32("cpu-remap2", GICState, cpu_remap[2], -1),
++    DEFINE_PROP_INT32("cpu-remap3", GICState, cpu_remap[3], -1),
++    DEFINE_PROP_INT32("cpu-remap4", GICState, cpu_remap[4], -1),
++    DEFINE_PROP_INT32("cpu-remap5", GICState, cpu_remap[5], -1),
++    DEFINE_PROP_INT32("cpu-remap6", GICState, cpu_remap[6], -1),
++    DEFINE_PROP_INT32("cpu-remap7", GICState, cpu_remap[7], -1),
+ };
+ 
+ static void arm_gic_common_class_init(ObjectClass *klass, const void *data)
+diff --git a/hw/sd/sd.c b/hw/sd/sd.c
+index 8935520862..91b535ae12 100644
+--- a/hw/sd/sd.c
++++ b/hw/sd/sd.c
+@@ -207,6 +207,8 @@ struct SDState {
+     uint8_t dat_lines;
+     bool cmd_line;
+     char *preset_auth_key;
++
++    bool reset_flag;
+ };
+ 
+ static void sd_realize(DeviceState *dev, Error **errp);
+@@ -3209,6 +3211,8 @@ static void sd_realize(DeviceState *dev, Error **errp)
+         }
+         sd->rpmb.key_set = 1;
+     }
++
++    sd->reset_flag = false;
+ }
+ 
+ static void emmc_realize(DeviceState *dev, Error **errp)
+@@ -3222,6 +3226,7 @@ static void emmc_realize(DeviceState *dev, Error **errp)
+ 
+ static const Property sdmmc_common_properties[] = {
+     DEFINE_PROP_DRIVE("drive", SDState, blk),
++    DEFINE_PROP_BOOL("single-reset", SDState, single_reset, false), // For guest-reset where the card doesn't get reset.
+ };
+ 
+ static const Property sd_properties[] = {
+diff --git a/hw/sd/sdhci.c b/hw/sd/sdhci.c
+index f11a162300..49101d4267 100644
+--- a/hw/sd/sdhci.c
++++ b/hw/sd/sdhci.c
+@@ -1191,8 +1191,8 @@ sdhci_write(void *opaque, hwaddr offset, uint64_t val, unsigned size)
+             /* Writing to last byte of sdmasysad might trigger transfer */
+             if (!(mask & 0xFF000000) && s->blkcnt &&
+                 (s->blksize & BLOCK_SIZE_MASK) &&
+-                SDHC_DMA_TYPE(s->hostctl1) == SDHC_CTRL_SDMA) {
+-                sdhci_sdma_transfer(s);
++                SDHC_DMA_TYPE(s->hostctl1) == SDHC_CTRL_SDMA && (s->trnmod & SDHC_TRNS_MULTI)) {
++                sdhci_data_transfer(s);
+             }
+         }
+         break;
+diff --git a/hw/usb/dev-network.c b/hw/usb/dev-network.c
+index 4a9d0f224a..be1c9f9a45 100644
+--- a/hw/usb/dev-network.c
++++ b/hw/usb/dev-network.c
+@@ -1415,6 +1415,8 @@ static const VMStateDescription vmstate_usb_net = {
+ 
+ static const Property net_properties[] = {
+     DEFINE_NIC_PROPERTIES(USBNetState, conf),
++    DEFINE_PROP_UINT16("usb-vendorid", USBNetState, usb_vendorid, RNDIS_VENDOR_NUM),
++    DEFINE_PROP_UINT16("usb-productid", USBNetState, usb_productid, RNDIS_PRODUCT_NUM),
+ };
+ 
+ static void usb_net_class_initfn(ObjectClass *klass, const void *data)
+diff --git a/target/arm/helper.c b/target/arm/helper.c
+index 4ed91ac85a..811e344d0d 100644
+--- a/target/arm/helper.c
++++ b/target/arm/helper.c
+@@ -6338,7 +6338,8 @@ void register_cp_regs_for_features(ARMCPU *cpu)
+     CPUARMState *env = &cpu->env;
+     ARMISARegisters *isar = &cpu->isar;
+ 
+-    if (arm_feature(env, ARM_FEATURE_M)) {
++    if (arm_feature(env, ARM_FEATURE_M) ||
++            arm_feature(env, ARM_FEATURE_NOCP15)) {
+         /* M profile has no coprocessor registers */
+         return;
+     }
+diff --git a/target/arm/tcg/op_helper.c b/target/arm/tcg/op_helper.c
+index d78237d8b8..e203ba1c1f 100644
+--- a/target/arm/tcg/op_helper.c
++++ b/target/arm/tcg/op_helper.c
+@@ -576,7 +576,7 @@ static int64_t gt_calc_next_event_stream(CPUARMState *env)
+ }
+ #endif
+ 
+-void HELPER(wfe)(CPUARMState *env, uint32_t insn_len)
++void __attribute__((weak)) HELPER(wfe)(CPUARMState *env, uint32_t insn_len)
+ {
+ #ifdef CONFIG_USER_ONLY
+     /*
+diff --git a/target/arm/tcg/translate.c b/target/arm/tcg/translate.c
+index fca8d540df..27eee2e2ea 100644
+--- a/target/arm/tcg/translate.c
++++ b/target/arm/tcg/translate.c
+@@ -3291,7 +3291,7 @@ static bool trans_WFE(DisasContext *s, arg_WFE *a)
+      * as SEV.
+      */
+     if (arm_dc_feature(s, ARM_FEATURE_M) ||
+-        arm_dc_feature(s, ARM_FEATURE_V6K)) {
++        arm_dc_feature(s, ARM_FEATURE_V6K) || 1) {
+         gen_update_pc(s, curr_insn_len(s));
+         s->base.is_jmp = DISAS_WFE;
+     }
