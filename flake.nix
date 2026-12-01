@@ -216,6 +216,7 @@
           installPhase = ''
             mkdir -p $out
             cp output/hekate.bin $out/
+            cp output/nyx.bin $out/nyx-tz.bin
           '';
 
           meta = {

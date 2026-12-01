@@ -196,7 +196,7 @@ print_summary() {
 usage() {
 	cat <<-EOF
 		Usage: ${0##*/} [-t OS] [-e NAME] [-f NAME] [-i ID] [-o DIR] [-s] MOUNT
-		Install bl31-OS.bin and the hekate payload to the SD card mounted at MOUNT.
+		Install bl31-OS.bin, the hekate payload and its Nyx to the SD card mounted at MOUNT.
 
 		  -t OS    trusted OS image to install: trusty or optee (default: $TRUSTED_OS)
 		  -e NAME  switchroot entry to create or update (default: ubuntu-jammy-repo)
@@ -211,7 +211,7 @@ usage() {
 
 main() {
 	local _opt _mount_point _entry_name=ubuntu-jammy-repo _template_name='' _root_id='' _staging=0
-	local _combined_image _hekate_image _entry_dir
+	local _combined_image _hekate_image _nyx_image _entry_dir
 	while getopts ':t:e:f:i:o:sh' _opt; do
 		case $_opt in
 		t) TRUSTED_OS=$OPTARG ;;
@@ -234,6 +234,7 @@ main() {
 	_mount_point=$1
 	_combined_image=$OUTPUT_DIR/bl31-$TRUSTED_OS.bin
 	_hekate_image=$OUTPUT_DIR/hekate.bin
+	_nyx_image=$OUTPUT_DIR/nyx-tz.bin
 
 	validate_entry_name "$_entry_name"
 	[[ -z $_template_name ]] || validate_entry_name "$_template_name"
@@ -243,6 +244,7 @@ main() {
 	validate_sd_card "$_mount_point"
 	require_plain_file "$_combined_image"
 	require_plain_file "$_hekate_image"
+	require_plain_file "$_nyx_image"
 
 	WORK_DIR=$(mktemp -d)
 	trap finish EXIT
@@ -258,6 +260,7 @@ main() {
 	echo "installing to $_mount_point"
 	install_file "$_mount_point" "$_combined_image" "$_entry_dir/bl31.bin"
 	install_file "$_mount_point" "$_hekate_image" "$_mount_point/bootloader/payloads/hekate-8m.bin"
+	install_file "$_mount_point" "$_nyx_image" "$_mount_point/bootloader/sys/nyx-tz.bin"
 	install_configs "$_mount_point" "$_entry_name" "$_root_id"
 	sync
 	print_summary "$_mount_point"

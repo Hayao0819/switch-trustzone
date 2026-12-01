@@ -47,7 +47,7 @@ build_firmware() {
 			die "no Trusty tree at $TRUSTY_TREE; run trusty/sync.sh first (about 52 GiB)"
 	fi
 	build_unless "$_out/bl31-$TRUSTED_OS.bin" -- build_trusted_os "$_out"
-	build_unless "$_out/hekate.bin" -- "$PROJECT_ROOT/hekate/build.sh" -o "$_out"
+	build_unless "$_out/hekate.bin" "$_out/nyx-tz.bin" -- "$PROJECT_ROOT/hekate/build.sh" -o "$_out"
 }
 
 build_trusted_os() {

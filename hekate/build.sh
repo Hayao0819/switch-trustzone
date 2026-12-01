@@ -11,7 +11,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../build/env.sh"
 usage() {
 	cat <<-EOF
 		Usage: ${0##*/} [-c PREFIX] [-o DIR]
-		Build the second-stage hekate payload.
+		Build the second-stage hekate payload and its Nyx, nyx-tz.bin.
 
 		  -c PREFIX  arm-none-eabi cross compiler prefix (default: $HEKATE_CROSS_COMPILE)
 		  -o DIR     output directory (default: $OUTPUT_DIR)
@@ -50,6 +50,7 @@ main() {
 
 	mkdir -p "$OUTPUT_DIR"
 	cp output/hekate.bin "$OUTPUT_DIR/hekate.bin"
+	cp output/nyx.bin "$OUTPUT_DIR/nyx-tz.bin"
 	echo "$OUTPUT_DIR/hekate.bin  $(stat -c %s "$OUTPUT_DIR/hekate.bin") bytes"
 }
 

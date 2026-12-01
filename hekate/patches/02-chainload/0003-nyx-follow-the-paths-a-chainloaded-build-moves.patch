@@ -1,0 +1,167 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Mon, 30 Nov 2026 05:40:01 +0900
+Subject: [PATCH] nyx: follow the paths a chainloaded build moves
+
+Nyx lists the boot entries from hekate_ipl.ini and bootloader/ini, and hands
+the chosen index back to the hekate that started it. When that hekate reads
+other paths, the list and the index no longer match. Take the paths from the
+same overridable defines, and let a build name the Nyx binary as well.
+---
+ bootloader/config.h                |  3 +++
+ bootloader/main.c                  |  2 +-
+ nyx/nyx_gui/config.c               |  8 ++++----
+ nyx/nyx_gui/config.h               | 11 +++++++++++
+ nyx/nyx_gui/frontend/gui.c         |  8 ++++----
+ nyx/nyx_gui/frontend/gui_options.c |  4 ++--
+ nyx/nyx_gui/nyx.c                  |  2 +-
+ 7 files changed, 26 insertions(+), 12 deletions(-)
+
+diff --git a/bootloader/config.h b/bootloader/config.h
+index c5db649e..8ccfe421 100644
+--- a/bootloader/config.h
++++ b/bootloader/config.h
+@@ -40,6 +40,9 @@
+ #ifndef HEKATE_SELF_UPDATE
+ #define HEKATE_SELF_UPDATE 1
+ #endif
++#ifndef HEKATE_NYX_BIN
++#define HEKATE_NYX_BIN    "bootloader/sys/nyx.bin"
++#endif
+ 
+ #include <bdk.h>
+ 
+diff --git a/bootloader/main.c b/bootloader/main.c
+index da3bb83f..297ee989 100644
+--- a/bootloader/main.c
++++ b/bootloader/main.c
+@@ -579,7 +579,7 @@ out:
+ 
+ static void _nyx_load_run()
+ {
+-	u8 *nyx = sd_file_read("bootloader/sys/nyx.bin", NULL);
++	u8 *nyx = sd_file_read(HEKATE_NYX_BIN, NULL);
+ 	if (!nyx)
+ 		return;
+ 
+diff --git a/nyx/nyx_gui/config.c b/nyx/nyx_gui/config.c
+index e5fc541c..01d92848 100644
+--- a/nyx/nyx_gui/config.c
++++ b/nyx/nyx_gui/config.c
+@@ -69,15 +69,15 @@ int create_config_entry()
+ 
+ 	LIST_INIT(ini_sections);
+ 
+-	if (!ini_parse(&ini_sections, "bootloader/hekate_ipl.ini", false))
++	if (!ini_parse(&ini_sections, HEKATE_IPL_INI, false))
+ 		ini_found = true;
+ 	else
+ 	{
+-		u8 res = f_open(&fp, "bootloader/hekate_ipl.ini", FA_READ);
++		u8 res = f_open(&fp, HEKATE_IPL_INI, FA_READ);
+ 		if (res == FR_NO_FILE || res == FR_NO_PATH)
+ 		{
+ 			f_mkdir("bootloader");
+-			f_mkdir("bootloader/ini");
++			f_mkdir(HEKATE_INI_DIR);
+ 			f_mkdir("bootloader/payloads");
+ 			f_mkdir("bootloader/sys");
+ 		}
+@@ -89,7 +89,7 @@ int create_config_entry()
+ 		}
+ 	}
+ 
+-	if (f_open(&fp, "bootloader/hekate_ipl.ini", FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
++	if (f_open(&fp, HEKATE_IPL_INI, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
+ 		return 1;
+ 
+ 	// Add config entry.
+diff --git a/nyx/nyx_gui/config.h b/nyx/nyx_gui/config.h
+index d37e38ec..e60ff0b3 100644
+--- a/nyx/nyx_gui/config.h
++++ b/nyx/nyx_gui/config.h
+@@ -17,6 +17,17 @@
+ #ifndef _CONFIG_H_
+ #define _CONFIG_H_
+ 
++/* The paths of bootloader/config.h, so Nyx lists and saves what its hekate boots. */
++#ifndef HEKATE_INI_DIR
++#define HEKATE_INI_DIR    "bootloader/ini"
++#endif
++#ifndef HEKATE_IPL_INI
++#define HEKATE_IPL_INI    "bootloader/hekate_ipl.ini"
++#endif
++#ifndef HEKATE_NYX_BIN
++#define HEKATE_NYX_BIN    "bootloader/sys/nyx.bin"
++#endif
++
+ #include <bdk.h>
+ 
+ #include "hos/hos.h"
+diff --git a/nyx/nyx_gui/frontend/gui.c b/nyx/nyx_gui/frontend/gui.c
+index f1bff0b7..536439f0 100644
+--- a/nyx/nyx_gui/frontend/gui.c
++++ b/nyx/nyx_gui/frontend/gui.c
+@@ -924,7 +924,7 @@ void reload_nyx(lv_obj_t *obj, bool force)
+ 		sd_mount();
+ 
+ 		// Check that Nyx still exists.
+-		if (f_stat("bootloader/sys/nyx.bin", NULL))
++		if (f_stat(HEKATE_NYX_BIN, NULL))
+ 		{
+ 			sd_unmount();
+ 
+@@ -1770,15 +1770,15 @@ static lv_res_t _create_window_home_launch(lv_obj_t *btn)
+ 	// Choose what to parse.
+ 	bool ini_parse_success = false;
+ 	if (!more_cfg)
+-		ini_parse_success = !ini_parse(&ini_sections, "bootloader/hekate_ipl.ini", false);
++		ini_parse_success = !ini_parse(&ini_sections, HEKATE_IPL_INI, false);
+ 	else
+-		ini_parse_success = !ini_parse(&ini_sections, "bootloader/ini", true);
++		ini_parse_success = !ini_parse(&ini_sections, HEKATE_INI_DIR, true);
+ 
+ 	if (combined_cfg && !ini_parse_success)
+ 	{
+ ini_parsing:
+ 		list_init(&ini_sections);
+-		ini_parse_success = !ini_parse(&ini_sections, "bootloader/ini", true);
++		ini_parse_success = !ini_parse(&ini_sections, HEKATE_INI_DIR, true);
+ 		more_cfg = true;
+ 	}
+ 
+diff --git a/nyx/nyx_gui/frontend/gui_options.c b/nyx/nyx_gui/frontend/gui_options.c
+index 7022c3c1..91243196 100644
+--- a/nyx/nyx_gui/frontend/gui_options.c
++++ b/nyx/nyx_gui/frontend/gui_options.c
+@@ -228,7 +228,7 @@ static void _create_autoboot_window()
+ 
+ 	// Parse hekate main configuration.
+ 	LIST_INIT(ini_sections);
+-	if (!ini_parse(&ini_sections, "bootloader/hekate_ipl.ini", false))
++	if (!ini_parse(&ini_sections, HEKATE_IPL_INI, false))
+ 	{
+ 		LIST_FOREACH_ENTRY(ini_sec_t, ini_sec, &ini_sections, link)
+ 		{
+@@ -272,7 +272,7 @@ static void _create_autoboot_window()
+ 
+ 	// Parse all .ini files in ini folder.
+ 	LIST_INIT(ini_list_sections);
+-	if (!ini_parse(&ini_list_sections, "bootloader/ini", true))
++	if (!ini_parse(&ini_list_sections, HEKATE_INI_DIR, true))
+ 	{
+ 		LIST_FOREACH_ENTRY(ini_sec_t, ini_sec, &ini_list_sections, link)
+ 		{
+diff --git a/nyx/nyx_gui/nyx.c b/nyx/nyx_gui/nyx.c
+index 9b7df269..b00fc382 100644
+--- a/nyx/nyx_gui/nyx.c
++++ b/nyx/nyx_gui/nyx.c
+@@ -167,7 +167,7 @@ static void _load_saved_configuration()
+ 	LIST_INIT(ini_sections);
+ 	LIST_INIT(ini_nyx_sections);
+ 
+-	if (ini_parse(&ini_sections, "bootloader/hekate_ipl.ini", false))
++	if (ini_parse(&ini_sections, HEKATE_IPL_INI, false))
+ 	{
+ 		create_config_entry();
+ 		goto skip_main_cfg_parse;

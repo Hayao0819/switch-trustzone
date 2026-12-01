@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Mon, 30 Nov 2026 05:40:01 +0900
+Subject: [PATCH] ipl: give the chainloaded build its own Nyx
+
+The stock payload's nyx.bin lists the stock entries, so the menu of the
+chainloaded build offered nothing it could boot. Build Nyx with the same
+ini-tz paths and load it as nyx-tz.bin.
+---
+ bootloader/config.h  | 1 +
+ nyx/nyx_gui/config.h | 5 +++++
+ 2 files changed, 6 insertions(+)
+
+diff --git a/bootloader/config.h b/bootloader/config.h
+index 8ccfe421..8abc3b4b 100644
+--- a/bootloader/config.h
++++ b/bootloader/config.h
+@@ -26,6 +26,7 @@
+ #define HEKATE_INI_DIR     "bootloader/ini-tz"
+ #define HEKATE_IPL_INI     "bootloader/hekate_ipl-tz.ini"
+ #define HEKATE_SELF_UPDATE 0
++#define HEKATE_NYX_BIN     "bootloader/sys/nyx-tz.bin"
+ 
+ /*
+  * Paths a chainloaded build can move, so two hekate payloads on one card can
+diff --git a/nyx/nyx_gui/config.h b/nyx/nyx_gui/config.h
+index e60ff0b3..fc67c129 100644
+--- a/nyx/nyx_gui/config.h
++++ b/nyx/nyx_gui/config.h
+@@ -17,6 +17,11 @@
+ #ifndef _CONFIG_H_
+ #define _CONFIG_H_
+ 
++/* Must match bootloader/config.h: this Nyx belongs to the chainloaded hekate. */
++#define HEKATE_INI_DIR    "bootloader/ini-tz"
++#define HEKATE_IPL_INI    "bootloader/hekate_ipl-tz.ini"
++#define HEKATE_NYX_BIN    "bootloader/sys/nyx-tz.bin"
++
+ /* The paths of bootloader/config.h, so Nyx lists and saves what its hekate boots. */
+ #ifndef HEKATE_INI_DIR
+ #define HEKATE_INI_DIR    "bootloader/ini"
