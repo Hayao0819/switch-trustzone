@@ -9,6 +9,7 @@ set -eEuo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/env.sh"
 
 WORK_DIR=
+MANIFEST=
 declare -a WRITTEN_PATHS=()
 
 finish() {
@@ -45,10 +46,24 @@ direct_md5() {
 	dd if="$_path" iflag=direct status=none | md5sum | cut -d' ' -f1
 }
 
+# uninstall-sd.sh undoes these records in reverse order.
+record() {
+	printf '%s\t%s\n' "$1" "$2" >>"$MANIFEST"
+	sync
+}
+
+make_dir() {
+	local -r _mount_point=$1 _dir=$2
+	[[ ! -e $_dir ]] || return 0
+	make_dir "$_mount_point" "$(dirname "$_dir")"
+	mkdir "$_dir"
+	record mkdir "${_dir#"$_mount_point"/}"
+}
+
 install_file() {
 	local -r _mount_point=$1 _source=$2 _destination=$3
 	local _destination_dir _expected_md5 _actual_md5
-	local _backup_expected_md5 _backup_actual_md5
+	local _backup_expected_md5 _backup_actual_md5 _created=0
 
 	_destination_dir=$(dirname "$_destination")
 	[[ ! -L $_destination ]] || die "$_destination must not be a symbolic link"
@@ -58,8 +73,9 @@ install_file() {
 	[[ ! -e $_destination_dir ]] || require_plain_dir "$_destination_dir"
 
 	_expected_md5=$(md5sum "$_source" | cut -d' ' -f1)
-	mkdir -p "$_destination_dir"
+	make_dir "$_mount_point" "$_destination_dir"
 	require_plain_dir "$_destination_dir"
+	[[ -e $_destination ]] || _created=1
 
 	if [[ -f $_destination && ! -f $_destination.bak ]]; then
 		_backup_expected_md5=$(md5sum "$_destination" | cut -d' ' -f1)
@@ -69,9 +85,11 @@ install_file() {
 			die "$_destination.bak could not be read back with O_DIRECT"
 		[[ $_backup_expected_md5 == "$_backup_actual_md5" ]] ||
 			die "$_destination.bak read back as $_backup_actual_md5, expected $_backup_expected_md5"
+		record replaced "${_destination#"$_mount_point"/}"
 		WRITTEN_PATHS+=("${_destination#"$_mount_point"/}.bak (backup)")
 	fi
 
+	((_created == 0)) || record created "${_destination#"$_mount_point"/}"
 	cp "$_source" "$_destination"
 	sync
 	_actual_md5=$(direct_md5 "$_destination") ||
@@ -127,6 +145,7 @@ clone_entry() {
 	echo "cloning $_template_name -> $_entry_name"
 	mkdir -p "$_destination"
 	require_plain_dir "$_destination"
+	record cloned "switchroot/$_entry_name"
 	WRITTEN_PATHS+=("switchroot/$_entry_name/ (created from $_template_name)")
 	for _source in "$_template_dir"/*; do
 		_filename=$(basename "$_source")
@@ -141,7 +160,7 @@ install_configs() {
 	local -r _entry_config=$_mount_point/bootloader/ini-tz/L4T-$_entry_name.ini
 	local -r _main_config=$_mount_point/bootloader/hekate_ipl-tz.ini
 
-	mkdir -p "$_mount_point/bootloader/ini-tz"
+	make_dir "$_mount_point" "$_mount_point/bootloader/ini-tz"
 	[[ ! -L $_entry_config ]] || die "$_entry_config must not be a symbolic link"
 	[[ ! -e $_entry_config ]] || require_plain_file "$_entry_config"
 	if [[ ! -f $_entry_config ]]; then
@@ -191,6 +210,7 @@ print_summary() {
 	echo
 	echo 'Boot from the stock menu: Payloads -> hekate-8m.bin.'
 	echo 'Reboot-to-payload uses the hekate copy stored in eMMC.'
+	echo 'build/uninstall-sd.sh undoes this installation.'
 }
 
 usage() {
@@ -248,6 +268,8 @@ main() {
 
 	WORK_DIR=$(mktemp -d)
 	trap finish EXIT
+	MANIFEST=$_mount_point/bootloader/install-sd.log
+	[[ ! -L $MANIFEST ]] || die "$MANIFEST must not be a symbolic link"
 	_entry_dir=$_mount_point/switchroot/$_entry_name
 	[[ -n $_template_name ]] || _template_name=$(find_template "$_mount_point" || true)
 	if [[ -z $_root_id && -n $_template_name ]]; then
