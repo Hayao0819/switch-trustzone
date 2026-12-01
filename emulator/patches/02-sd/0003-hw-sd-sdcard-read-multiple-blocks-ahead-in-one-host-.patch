@@ -1,0 +1,131 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Tue, 1 Dec 2026 15:35:19 +0900
+Subject: [PATCH] hw/sd/sdcard: read multiple blocks ahead in one host read
+
+---
+ hw/sd/sd.c | 44 +++++++++++++++++++++++++++++++++++++-------
+ 1 file changed, 37 insertions(+), 7 deletions(-)
+
+diff --git a/hw/sd/sd.c b/hw/sd/sd.c
+index 5d244be436..342cc05803 100644
+--- a/hw/sd/sd.c
++++ b/hw/sd/sd.c
+@@ -197,6 +197,10 @@ struct SDState {
+     uint32_t data_offset;
+     size_t data_size;
+     uint8_t data[512];
++    /* Host-side read-ahead for READ_MULTIPLE_BLOCK, keyed by image offset. */
++    uint8_t *readahead;
++    uint64_t readahead_start;
++    uint32_t readahead_len;
+     struct {
+         uint32_t write_counter;
+         uint8_t key[RPMB_KEY_MAC_LEN];
+@@ -506,6 +510,8 @@ static void emmc_set_cid(SDState *sd)
+ /* Card-Specific Data register */
+ 
+ #define HWBLOCK_SHIFT   9        /* 512 bytes */
++/* One host read per this many bytes of a multiple block read. */
++#define SD_READAHEAD_SIZE (256 * KiB)
+ #define SECTOR_SHIFT    5        /* 16 kilobytes */
+ #define WPGROUP_SHIFT   7        /* 2 megs */
+ #define CMULT_SHIFT     9        /* 512 times HWBLOCK_SIZE */
+@@ -926,6 +932,7 @@ static void sd_reset_internal(DeviceState *dev)
+     uint64_t sect;
+ 
+     trace_sdcard_reset();
++    sd->readahead_len = 0;
+     if (sd->blk) {
+         blk_get_geometry(sd->blk, &sect);
+     } else {
+@@ -1083,6 +1090,7 @@ static int sd_vmstate_pre_load(void *opaque)
+ {
+     SDState *sd = opaque;
+ 
++    sd->readahead_len = 0;
+     /* If the OCR state is not included (prior versions, or not
+      * needed), then the OCR must be set as powered up. If the OCR state
+      * is included, this will be replaced by the state restore.
+@@ -1141,8 +1149,30 @@ static void sd_blk_read(SDState *sd, uint64_t addr, uint32_t len)
+     }
+ }
+ 
++static void sd_blk_read_ahead(SDState *sd, uint64_t addr, uint32_t len)
++{
++    uint64_t end;
++
++    trace_sdcard_read_block(addr, len);
++    addr += sd_part_offset(sd);
++    if (addr < sd->readahead_start ||
++        addr + len > sd->readahead_start + sd->readahead_len) {
++        end = MIN(addr + SD_READAHEAD_SIZE, blk_getlength(sd->blk));
++        sd->readahead_len = 0;
++        if (end < addr + len ||
++            blk_pread(sd->blk, addr, end - addr, sd->readahead, 0) < 0) {
++            fprintf(stderr, "sd_blk_read: read error on host side\n");
++            return;
++        }
++        sd->readahead_start = addr;
++        sd->readahead_len = end - addr;
++    }
++    memcpy(sd->data, sd->readahead + (addr - sd->readahead_start), len);
++}
++
+ static void sd_blk_write(SDState *sd, uint64_t addr, uint32_t len)
+ {
++    sd->readahead_len = 0;
+     trace_sdcard_write_block(addr, len);
+     addr += sd_part_offset(sd);
+     if (!sd->blk || blk_pwrite(sd->blk, addr, len, sd->data, 0) < 0) {
+@@ -1311,6 +1341,7 @@ static void emmc_rpmb_blk_write(SDState *sd, uint64_t addr, uint32_t len)
+         }
+         sd->rpmb.result.address = frame->address;
+         addr = lduw_be_p(&frame->address) * RPMB_DATA_LEN + sd_part_offset(sd);
++        sd->readahead_len = 0;
+         if (blk_pwrite(sd->blk, addr, RPMB_DATA_LEN, frame->data, 0) < 0) {
+             error_report("sd_blk_write: write error on host side");
+             stw_be_p(&sd->rpmb.result.result, RPMB_RESULT_WRITE_FAILURE);
+@@ -2873,11 +2904,7 @@ static size_t sd_read_data(SDState *sd, void *buf, size_t length)
+         break;
+ 
+     case 18:  /* CMD18:  READ_MULTIPLE_BLOCK */
+-        /*
+-         * We will only read one byte at a time. We will be called again with
+-         * the remaining buffer.
+-         */
+-        length = 1;
++        length = MIN(length, io_len - sd->data_offset);
+ 
+         if (sd->data_offset == 0) {
+             if (!address_in_range(sd, "READ_MULTIPLE_BLOCK",
+@@ -2890,10 +2917,11 @@ static size_t sd_read_data(SDState *sd, void *buf, size_t length)
+             if (partition_access == EXT_CSD_PART_CONFIG_ACC_RPMB) {
+                 emmc_rpmb_blk_read(sd, sd->data_start, io_len);
+             } else {
+-                sd_blk_read(sd, sd->data_start, io_len);
++                sd_blk_read_ahead(sd, sd->data_start, io_len);
+             }
+         }
+-        *value = sd->data[sd->data_offset++];
++        memcpy(value, sd->data + sd->data_offset, length);
++        sd->data_offset += length;
+ 
+         if (sd->data_offset >= io_len) {
+             sd->data_start += io_len;
+@@ -3088,6 +3116,7 @@ static void sd_instance_init(Object *obj)
+     sd->proto = sc->proto;
+     sd->last_cmd_name = "UNSET";
+     sd->ocr_power_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, sd_ocr_powerup, sd);
++    sd->readahead = g_malloc(SD_READAHEAD_SIZE);
+ }
+ 
+ static void sd_instance_finalize(Object *obj)
+@@ -3095,6 +3124,7 @@ static void sd_instance_finalize(Object *obj)
+     SDState *sd = SDMMC_COMMON(obj);
+ 
+     timer_free(sd->ocr_power_timer);
++    g_free(sd->readahead);
+ }
+ 
+ static void sd_blk_size_error(SDState *sd, int64_t blk_size,
