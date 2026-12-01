@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-Erista Tegra X1 を積んだ Nintendo Switch で、Trusted Firmware-A を EL3 に、[Google Trusty](https://source.android.com/docs/security/features/trusty) か [OP-TEE OS](https://github.com/OP-TEE/optee_os) を BL32 に置いて switchroot L4T Ubuntu を起動します。
+Erista Tegra X1 を搭載した Nintendo Switch で、Trusted Firmware-A を EL3 に、[Google Trusty](https://source.android.com/docs/security/features/trusty) か [OP-TEE OS](https://github.com/OP-TEE/optee_os) を BL32 に置いて switchroot L4T Ubuntu を起動します。
 
 ## デモとドキュメント
 
@@ -22,10 +22,16 @@ Erista Tegra X1 を積んだ Nintendo Switch で、Trusted Firmware-A を EL3 �
 
 ## ビルド
 
-どちらの BL32 でも、TF-A 用の AArch64 クロスツールチェーンと hekate 用の arm-none-eabi ツールチェーンが必要です。どちらも `nix develop` で揃い、Nix でのビルド方法は [build/](build/) にまとめてあります。最初に submodule を取得してください。
+最初に submodule を取得してください。
 
 ```sh
 git submodule update --init --recursive
+```
+
+TF-A 用の AArch64 クロスツールチェーンと hekate 用の arm-none-eabi ツールチェーンが必要です。
+
+```sh
+nix develop
 ```
 
 ### Trusty
@@ -47,8 +53,8 @@ Python 3 と `cryptography`、`pyelftools` モジュールを使います。Linu
 
 ### 導入の前に
 
-SD カードへコピーする前に、[導入手順](docs/installing.ja.md)も確認してください。このビルドは TZDRAM を 8 MiB 予約するので、1 MiB を前提とする既存のブートエントリとは hekate のペイロードもメニューも分けてあります。
+SD カードへの導入は[導入手順](docs/installing.ja.md)を参照してください。
 
 ## ライセンス
 
-このプロジェクトで書いたコードは MIT ライセンスです。各コンポーネントのパッチには、それぞれの上流のライセンスが適用されます。内訳は [NOTICE.ja.md](NOTICE.ja.md) に記載しました。
+このプロジェクトで書いたコードは MIT ライセンスです。各コンポーネントのパッチには、それぞれの上流のライセンスが適用されます。 [NOTICE.ja.md](NOTICE.ja.md) を確認してください。

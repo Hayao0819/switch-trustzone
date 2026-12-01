@@ -2,17 +2,15 @@
 
 [日本語](README.ja.md)
 
-The demo asks the trusted OS for its UID and checks that TZDRAM is isolated in hardware. It recognizes the Trusty and OP-TEE UIDs.
+The demo asks the trusted OS for its UID and checks on hardware that TZDRAM is isolated. The UID tells Trusty and OP-TEE apart.
 
 ![demo output](tz-isolation-demo.png)
 
 ## Build and run
 
-Build the modules against a native switchroot L4T kernel build tree. The packaged headers contain x86 host tools. The target also needs BusyBox with the `devmem` applet.
+Run it on Ubuntu on the Switch. Set `KDIR` to a kernel tree built on switchroot L4T. It also uses BusyBox's `devmem`.
 
 ```sh
 make KDIR=/path/to/kernel/build/tree
 sudo ./tz-isolation-demo.sh
 ```
-
-On the tested Tegra X1, denied reads return `0xFFFFFFFF` and raise an `mc-err` interrupt. Confirm the fault behaviour before using the demo on another SoC.

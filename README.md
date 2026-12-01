@@ -22,10 +22,16 @@ See the [architecture guide](docs/architecture.md) for details.
 
 ## Build
 
-Both BL32 options need an AArch64 cross toolchain for TF-A and an arm-none-eabi toolchain for hekate. `nix develop` provides both, and [build/](build/) covers building with Nix. Fetch the submodules first.
+Fetch the submodules first.
 
 ```sh
 git submodule update --init --recursive
+```
+
+The build needs an AArch64 cross toolchain for TF-A and an arm-none-eabi toolchain for hekate.
+
+```sh
+nix develop
 ```
 
 ### Trusty
@@ -47,8 +53,8 @@ OP-TEE needs Python 3 with the `cryptography` and `pyelftools` modules. The Linu
 
 ### Before installing
 
-Also read the [installation guide](docs/installing.md) before copying to the SD card. This build reserves 8 MiB of TZDRAM, so its hekate payload and menu are kept separate from existing boot entries that assume 1 MiB.
+See the [installation guide](docs/installing.md) to install to the SD card.
 
 ## Licence
 
-The code written for this project is MIT licensed. Each component's patches carry the licence of its upstream project. The breakdown is in [NOTICE.md](NOTICE.md).
+The code written for this project is MIT licensed. Each component's patches carry the licence of its upstream project. See [NOTICE.md](NOTICE.md).
