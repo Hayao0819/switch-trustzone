@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Tue, 1 Dec 2026 15:35:19 +0900
+Subject: [PATCH] tegra/i2c: report the index of the last byte sent in
+ TRANSFER_BYTENUM
+
+---
+ hw/arm/tegra2/apb/i2c/i2c.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/hw/arm/tegra2/apb/i2c/i2c.c b/hw/arm/tegra2/apb/i2c/i2c.c
+index 407d5b4b28..6e93d7c8dc 100644
+--- a/hw/arm/tegra2/apb/i2c/i2c.c
++++ b/hw/arm/tegra2/apb/i2c/i2c.c
+@@ -207,8 +207,9 @@ static void tegra_i2c_xfer_packet(TegraI2CState *s, uint32_t value)
+             i2c_send(s->bus, value & 0xff);
+             value >>= 8;
+             s->payload_transfered++;
++            /* TRANSFER_BYTENUM holds the index of the last byte sent; hekate waits for it. */
+             s->packet_transfer_status = (s->packet_transfer_status & ~0xfff0) |
+-                                        (s->payload_transfered << 4);
++                                        ((s->payload_transfered - 1) << 4);
+         }
+         if (s->payload_transfered == s->payload_size) {
+             tegra_i2c_xfer_done(s);

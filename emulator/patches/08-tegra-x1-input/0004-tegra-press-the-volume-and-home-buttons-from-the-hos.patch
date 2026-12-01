@@ -1,0 +1,133 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Tue, 1 Dec 2026 15:35:19 +0900
+Subject: [PATCH] tegra: press the volume and home buttons from the host
+ keyboard
+
+---
+ hw/arm/tegra2/buttons/buttons.c | 81 +++++++++++++++++++++++++++++++++
+ hw/arm/tegra2/meson.build       |  1 +
+ hw/arm/tegra2/tegrax1.c         | 10 ++++
+ 3 files changed, 92 insertions(+)
+ create mode 100644 hw/arm/tegra2/buttons/buttons.c
+
+diff --git a/hw/arm/tegra2/buttons/buttons.c b/hw/arm/tegra2/buttons/buttons.c
+new file mode 100644
+index 0000000000..72532e7fae
+--- /dev/null
++++ b/hw/arm/tegra2/buttons/buttons.c
+@@ -0,0 +1,81 @@
++/*
++ * Nintendo Switch volume and home buttons, pressed from the host keyboard.
++ *
++ *  This program is free software; you can redistribute it and/or modify it
++ *  under the terms of the GNU General Public License as published by the
++ *  Free Software Foundation; either version 2 of the License, or
++ *  (at your option) any later version.
++ */
++
++#include "tegra_common.h"
++
++#include "hw/core/irq.h"
++#include "hw/core/qdev.h"
++#include "ui/input.h"
++
++#define TYPE_SWITCH_BUTTONS "switch.buttons"
++OBJECT_DECLARE_SIMPLE_TYPE(SwitchButtonsState, SWITCH_BUTTONS)
++
++enum { BUTTON_VOL_UP, BUTTON_VOL_DOWN, BUTTON_HOME, BUTTON_NB };
++
++struct SwitchButtonsState {
++    DeviceState parent_obj;
++    QemuInputHandlerState *handler;
++    qemu_irq out[BUTTON_NB];
++};
++
++static void switch_buttons_event(DeviceState *dev, QemuConsole *src,
++                                 QemuInputEvent *evt)
++{
++    SwitchButtonsState *s = SWITCH_BUTTONS(dev);
++    int button;
++
++    switch (qemu_input_linux_to_qcode(evt->key.key)) {
++    case Q_KEY_CODE_PGUP:
++        button = BUTTON_VOL_UP;
++        break;
++    case Q_KEY_CODE_PGDN:
++        button = BUTTON_VOL_DOWN;
++        break;
++    case Q_KEY_CODE_HOME:
++        button = BUTTON_HOME;
++        break;
++    default:
++        return;
++    }
++    /* The buttons pull their lines low. */
++    qemu_set_irq(s->out[button], !evt->key.down);
++}
++
++static const QemuInputHandler switch_buttons_handler = {
++    .name  = "Nintendo Switch buttons",
++    .mask  = INPUT_EVENT_MASK_KEY,
++    .event = switch_buttons_event,
++};
++
++static void switch_buttons_realize(DeviceState *dev, Error **errp)
++{
++    SwitchButtonsState *s = SWITCH_BUTTONS(dev);
++
++    qdev_init_gpio_out(dev, s->out, BUTTON_NB);
++    s->handler = qemu_input_handler_register(dev, &switch_buttons_handler);
++}
++
++static void switch_buttons_class_init(ObjectClass *klass, const void *data)
++{
++    DEVICE_CLASS(klass)->realize = switch_buttons_realize;
++}
++
++static const TypeInfo switch_buttons_info = {
++    .name          = TYPE_SWITCH_BUTTONS,
++    .parent        = TYPE_DEVICE,
++    .instance_size = sizeof(SwitchButtonsState),
++    .class_init    = switch_buttons_class_init,
++};
++
++static void switch_buttons_register_types(void)
++{
++    type_register_static(&switch_buttons_info);
++}
++
++type_init(switch_buttons_register_types)
+diff --git a/hw/arm/tegra2/meson.build b/hw/arm/tegra2/meson.build
+index e8e8472647..6803033d8f 100644
+--- a/hw/arm/tegra2/meson.build
++++ b/hw/arm/tegra2/meson.build
+@@ -17,6 +17,7 @@ tegra2_ss.add(files(
+   'ppsb/evp/evp.c',
+   'ppsb/flow/flow.c',
+   'ppsb/gpio/gpio.c',
++  'buttons/buttons.c',
+   'ppsb/pg/pg.c',
+   'ppsb/timer/timer.c',
+   'ppsb/timer/timer_us.c',
+diff --git a/hw/arm/tegra2/tegrax1.c b/hw/arm/tegra2/tegrax1.c
+index c4a4f5fdf4..a996ce24c5 100644
+--- a/hw/arm/tegra2/tegrax1.c
++++ b/hw/arm/tegra2/tegrax1.c
+@@ -1190,6 +1190,16 @@ static void __tegrax1_init(MachineState *machine)
+     qdev_connect_gpio_out(DEVICE(tegra_i2c_touch_panel_dev), 0,
+                           qdev_get_gpio_in(DEVICE(tegra_gpios_dev), TEGRA_GPIO_LINE('X', 1)));
+ 
++    /* Buttons */
++    {
++        DeviceState *buttons = qdev_new("switch.buttons");
++
++        qdev_realize_and_unref(buttons, NULL, &error_fatal);
++        qdev_connect_gpio_out(buttons, 0, qdev_get_gpio_in(DEVICE(tegra_gpios_dev), TEGRA_GPIO_LINE('X', 6)));
++        qdev_connect_gpio_out(buttons, 1, qdev_get_gpio_in(DEVICE(tegra_gpios_dev), TEGRA_GPIO_LINE('X', 7)));
++        qdev_connect_gpio_out(buttons, 2, qdev_get_gpio_in(DEVICE(tegra_gpios_dev), TEGRA_GPIO_LINE('Y', 1)));
++    }
++
+     /* Tmp451 (Temperature Sensor) */
+     tegra_i2c_tmpsensor_dev = i2c_slave_create_simple(tegra_i2c_get_bus(tegra_idc1_dev), "dummyi2c", 0x4C);
+ 

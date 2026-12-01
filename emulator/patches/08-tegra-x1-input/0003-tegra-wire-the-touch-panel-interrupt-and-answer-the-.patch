@@ -1,0 +1,198 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayao <shun819.mail@gmail.com>
+Date: Tue, 1 Dec 2026 15:35:19 +0900
+Subject: [PATCH] tegra: wire the touch panel interrupt and answer the L4T
+ driver probe
+
+---
+ hw/arm/tegra2/tegrax1.c |  7 +++++-
+ hw/input/ftm3bd56.c     | 48 +++++++++++++++++++++++++++++++++--------
+ 2 files changed, 45 insertions(+), 10 deletions(-)
+
+diff --git a/hw/arm/tegra2/tegrax1.c b/hw/arm/tegra2/tegrax1.c
+index 0c0ce31994..c4a4f5fdf4 100644
+--- a/hw/arm/tegra2/tegrax1.c
++++ b/hw/arm/tegra2/tegrax1.c
+@@ -521,6 +521,9 @@ static void load_memory_images(MachineState *machine)
+     }
+ }
+ 
++/* Ports A to Z have eight lines each. */
++#define TEGRA_GPIO_LINE(port, pin) (((port) - 'A') * 8 + (pin))
++
+ /* Switch buttons and Joy-Con detect lines are active low with pull-ups. */
+ static void tegrax1_set_gpio_pullups(void *gpio)
+ {
+@@ -530,7 +533,7 @@ static void tegrax1_set_gpio_pullups(void *gpio)
+     } pullups[] = {
+         { 1, 0, 1 << 6 },             /* E6: left Joy-Con detect */
+         { 1, 3, 1 << 6 },             /* H6: right Joy-Con detect */
+-        { 5, 3, (1 << 6) | (1 << 7) }, /* X6, X7: volume up, volume down */
++        { 5, 3, (1 << 1) | (1 << 6) | (1 << 7) }, /* X1: touch, X6, X7: volume up, down */
+         { 6, 0, 1 << 1 },             /* Y1: home */
+     };
+ 
+@@ -1184,6 +1187,8 @@ static void __tegrax1_init(MachineState *machine)
+ 
+     /* TouchPanel */
+     tegra_i2c_touch_panel_dev = i2c_slave_create_simple(tegra_i2c_get_bus(tegra_idc3_dev), "ftm3bd56", 0x49);
++    qdev_connect_gpio_out(DEVICE(tegra_i2c_touch_panel_dev), 0,
++                          qdev_get_gpio_in(DEVICE(tegra_gpios_dev), TEGRA_GPIO_LINE('X', 1)));
+ 
+     /* Tmp451 (Temperature Sensor) */
+     tegra_i2c_tmpsensor_dev = i2c_slave_create_simple(tegra_i2c_get_bus(tegra_idc1_dev), "dummyi2c", 0x4C);
+diff --git a/hw/input/ftm3bd56.c b/hw/input/ftm3bd56.c
+index da9bcbaf31..e9eb4148dd 100644
+--- a/hw/input/ftm3bd56.c
++++ b/hw/input/ftm3bd56.c
+@@ -17,6 +17,7 @@
+ #include "qom/object.h"
+ #include "migration/vmstate.h"
+ #include "ui/console.h"
++#include "hw/core/irq.h"
+ 
+ #define TYPE_FTM3BD56 "ftm3bd56"
+ OBJECT_DECLARE_SIMPLE_TYPE(FTM3BD56State, FTM3BD56)
+@@ -103,6 +104,12 @@ OBJECT_DECLARE_SIMPLE_TYPE(FTM3BD56State, FTM3BD56)
+ #define STMFTS_MASK_KEY_BACK     0x02
+ 
+ #define STMFTS_EVENT_SIZE     8
++/* Raw coordinates span the active area between the edge offsets. */
++#define STMFTS_EDGE_OFFSET   15
++#define STMFTS_X_REAL_MAX    1264
++#define STMFTS_Y_REAL_MAX    704
++#define STMFTS_EV_RESULT_READ_REGISTER 0x12
++#define STMFTS_READ_REGISTER 0xB2
+ #define STMFTS_STACK_DEPTH   32
+ #define STMFTS_DATA_MAX_SIZE (STMFTS_EVENT_SIZE * STMFTS_STACK_DEPTH)
+ #define STMFTS_MAX_FINGERS   10
+@@ -117,6 +124,8 @@ struct TouchSlot {
+ struct FTM3BD56State {
+     I2CSlave parent_obj;
+     QemuInputHandlerState *handler;
++    qemu_irq irq;
++    bool int_enabled;
+     int32_t addr;
+     uint32_t num_args;
+     uint32_t recv_pos;
+@@ -166,6 +175,12 @@ static const VMStateDescription vmstate_ftm3bd56 = {
+     }
+ };
+ 
++/* The attention line is active low while enabled events are pending. */
++static void ftm3bd56_update_irq(FTM3BD56State *s)
++{
++    qemu_set_irq(s->irq, !(s->int_enabled && s->events_num));
++}
++
+ static void ftm3bd56_write_event(FTM3BD56State *s, uint8_t event, uint8_t status, uint8_t *data)
+ {
+     uint8_t tmpevent[STMFTS_EVENT_SIZE]={};
+@@ -182,15 +197,17 @@ static void ftm3bd56_write_event(FTM3BD56State *s, uint8_t event, uint8_t status
+ 
+     if (s->events_num == 1)
+         s->events_read_pos = (s->events_read_pos + 1) % STMFTS_STACK_DEPTH;
++
++    ftm3bd56_update_irq(s);
+ }
+ 
+-static void ftm3bd56_update_axis(struct TouchSlot *slot, InputAxis axis, int64_t value, int width, int height)
++static void ftm3bd56_update_axis(struct TouchSlot *slot, InputAxis axis, int64_t value)
+ {
+     uint32_t tmp=0;
+     if (axis == INPUT_AXIS_X) {
+         tmp = qemu_input_scale_axis(value,
+                                     INPUT_EVENT_ABS_MIN, INPUT_EVENT_ABS_MAX,
+-                                    0, width);
++                                    STMFTS_EDGE_OFFSET, STMFTS_X_REAL_MAX);
+         if (slot->x != tmp) {
+             slot->x = tmp;
+             slot->updated = true;
+@@ -198,7 +215,7 @@ static void ftm3bd56_update_axis(struct TouchSlot *slot, InputAxis axis, int64_t
+     } else if (axis == INPUT_AXIS_Y) {
+         tmp = qemu_input_scale_axis(value,
+                                     INPUT_EVENT_ABS_MIN, INPUT_EVENT_ABS_MAX,
+-                                    0, height);
++                                    STMFTS_EDGE_OFFSET, STMFTS_Y_REAL_MAX);
+         if (slot->y != tmp) {
+             slot->y = tmp;
+             slot->updated = true;
+@@ -214,16 +231,12 @@ static void ftm3bd56_input_event(DeviceState *dev, QemuConsole *src,
+     InputBtnEvent *btn;
+     InputMultiTouchEvent *mtt;
+ 
+-    int width=0, height=0;
+-    width = qemu_console_get_width(src, 1280);
+-    height = qemu_console_get_height(src, 720);
+-
+     struct TouchSlot *slot = &s->touch_slots[0]; // First slot for mouse, rest for MTT.
+ 
+     switch (evt->type) {
+     case INPUT_EVENT_KIND_ABS:
+         move = &evt->abs;
+-        ftm3bd56_update_axis(slot, move->axis, move->value, width, height);
++        ftm3bd56_update_axis(slot, move->axis, move->value);
+         break;
+ 
+     case INPUT_EVENT_KIND_BTN:
+@@ -246,7 +259,7 @@ static void ftm3bd56_input_event(DeviceState *dev, QemuConsole *src,
+                 slot->touched = flag;
+                 slot->updated = true;
+             }
+-            ftm3bd56_update_axis(slot, mtt->axis, mtt->value, width, height);
++            ftm3bd56_update_axis(slot, mtt->axis, mtt->value);
+             if (mtt->type != INPUT_MULTI_TOUCH_TYPE_END) { // tracking_id is -1 for END.
+                 slot->tracking_id = mtt->tracking_id;
+                 if (slot->tracking_id>0)
+@@ -313,6 +326,7 @@ static void ftm3bd56_realize(DeviceState *dev, Error **errp)
+ 
+     s->handler = qemu_input_handler_register((DeviceState *)s,
+                                              &ftm3bd56_handler);
++    qdev_init_gpio_out(dev, &s->irq, 1);
+ }
+ 
+ static void ftm3bd56_unrealize(DeviceState *dev)
+@@ -328,6 +342,7 @@ static void ftm3bd56_reset(DeviceState *dev)
+ 
+     s->addr = -1;
+     s->num_args = 0;
++    s->int_enabled = false;
+     s->recv_pos = 0;
+ 
+     memset(s->regs, 0, sizeof(s->regs));
+@@ -398,6 +413,15 @@ static int ftm3bd56_send(I2CSlave *i2c, uint8_t data)
+                 if (s->cmd_args[0] == 0x0 && s->cmd_args[1] == 0x28 && s->cmd_args[2] == 0x80) { // System reset cmd
+                     ftm3bd56_write_event(s, STMFTS_EV_CONTROLLER_READY, 0, NULL);
+                 }
++                else if (s->cmd_args[0] == 0x0 && s->cmd_args[1] == 0x2C) {
++                    s->int_enabled = s->cmd_args[2] & 0x40;
++                    ftm3bd56_update_irq(s);
++                }
++            }
++            else if (addr == STMFTS_READ_REGISTER && s->num_args == 3) {
++                /* L4T only logs the sense and force channel counts. */
++                uint8_t event_data[6] = {s->cmd_args[1], 18, 32};
++                ftm3bd56_write_event(s, STMFTS_EV_RESULT_READ_REGISTER, s->cmd_args[0], event_data);
+             }
+             else if (addr == STMFTS_VENDOR && s->num_args == 1) {
+                 if (s->cmd_args[0] == STMFTS_VENDOR_GPIO_STATE) {
+@@ -433,6 +457,7 @@ static uint8_t ftm3bd56_recv(I2CSlave *i2c)
+                     if (s->events_num > 1)
+                         s->events_read_pos = (s->events_read_pos + 1) % STMFTS_STACK_DEPTH;
+                     s->events_num--;
++                    ftm3bd56_update_irq(s);
+                 }
+             }
+             return s->events[s->events_read_pos][s->recv_pos++ % STMFTS_EVENT_SIZE];
+@@ -465,6 +490,11 @@ static uint8_t ftm3bd56_recv(I2CSlave *i2c)
+         if (s->cmd_args[0] == 0x0 && s->cmd_args[1] == 0x23) { // Total events
+             return s->recv_pos++ != 1 ? 0 : s->events_num<<1;
+         }
++        if (s->cmd_args[0] == 0x0 && s->cmd_args[1] == 0x04) {
++            /* Dummy byte, chip ID 0x3670, then a nonzero firmware version. */
++            static const uint8_t chip_id[] = {0x00, 0x36, 0x70, 0x00, 0x00, 0x00, 0x32};
++            return s->recv_pos < sizeof(chip_id) ? chip_id[s->recv_pos++] : 0;
++        }
+     }
+ 
+     qemu_log_mask(LOG_GUEST_ERROR, "%s: unhandled addr, returning 0: 0x%02X\n",
