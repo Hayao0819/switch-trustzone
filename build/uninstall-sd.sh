@@ -10,12 +10,14 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/env.sh"
 
 usage() {
 	cat <<-EOF
-		Usage: ${0##*/} [-n] [-s] MOUNT
+		Usage: ${0##*/} [-n] [-k ROOT] [-s] MOUNT
 		Put back the files build/install-sd.sh replaced on the SD card mounted at
 		MOUNT, and remove the ones it added, following bootloader/install-sd.log.
 
 		  -n       print what would be done and change nothing
-		  -s       MOUNT is a directory staging the card contents, not a mount
+		  -k ROOT  the root file system the kernel modules went to, if install-sd.sh
+		           was given -k
+		  -s       MOUNT and ROOT are directories staging the contents, not mounts
 		  -h       show this help
 	EOF
 }
@@ -27,8 +29,8 @@ check_relative() {
 }
 
 undo() {
-	local -r _mount_point=$1 _action=$2 _relative=$3 _dry_run=$4
-	local -r _path=$_mount_point/$_relative
+	local -r _base=$1 _action=$2 _relative=$3 _dry_run=$4
+	local -r _path=$_base/$_relative
 
 	check_relative "$_relative"
 	[[ ! -L $_path ]] || die "$_path must not be a symbolic link"
@@ -60,11 +62,12 @@ undo() {
 }
 
 main() {
-	local _opt _mount_point _log _action _relative _staging=0 _dry_run=0 _i
+	local _opt _mount_point _root='' _log _action _relative _staging=0 _dry_run=0 _i
 	local -a _actions=() _paths=()
-	while getopts ':nsh' _opt; do
+	while getopts ':nk:sh' _opt; do
 		case $_opt in
 		n) _dry_run=1 ;;
+		k) _root=$OPTARG ;;
 		s) _staging=1 ;;
 		h)
 			usage
@@ -86,8 +89,16 @@ main() {
 		_actions+=("$_action")
 		_paths+=("$_relative")
 	done <"$_log"
+	if printf '%s\n' "${_actions[@]}" | grep -q '^root-'; then
+		[[ -n $_root ]] || die "the kernel modules were installed too; give their root file system with -k"
+		((_staging)) || mountpoint -q "$_root" || die "$_root is not a mount point"
+		_root=$(realpath -e -- "$_root")
+	fi
 	for ((_i = ${#_actions[@]} - 1; _i >= 0; _i--)); do
-		undo "$_mount_point" "${_actions[_i]}" "${_paths[_i]}" "$_dry_run"
+		case ${_actions[_i]} in
+		root-*) undo "$_root" "${_actions[_i]#root-}" "${_paths[_i]}" "$_dry_run" ;;
+		*) undo "$_mount_point" "${_actions[_i]}" "${_paths[_i]}" "$_dry_run" ;;
+		esac
 	done
 	((_dry_run)) && return 0
 	rm -f -- "$_log"

@@ -85,7 +85,7 @@ stage() {
 	"$PROJECT_ROOT/build/install-sd.sh" -t "$_os" -e "$DISTRO-$_os" -f "$DISTRO" \
 		-o "$OUTPUT_DIR" -s "$_stage" >/dev/null
 	_entry=$_stage/bootloader/ini-tz/L4T-$DISTRO-$_os.ini
-	write_entry "$(head -n 1 "$_entry")" "$(tail -n +2 "$_entry")" "$_entry" "$_gpuless" "$_overlays"
+	write_entry "$(head -n 1 "$_entry")" "$(tail -n +2 "$_entry" | grep -v "^dtb_overlays=")" "$_entry" "$_gpuless" "$_overlays"
 	add_overlays "$_stage/switchroot/$DISTRO-$_os" "$_work" "${_extra_dtbos[@]}"
 	((_kernel == 0)) || cp "$OUTPUT_DIR/uImage" "$_stage/switchroot/$DISTRO-$_os/uImage"
 	printf '[config]\nautoboot=1\nautoboot_list=0\nbootwait=0\nverification=1\nautohosoff=0\nautonogc=1\n\n[hekate-8m]\npayload=bootloader/payloads/hekate-8m.bin\n' \
