@@ -157,6 +157,12 @@ skip_setup() {
 	debugfs -w -f "$_work/setup-write.cmd" "$_fs" >/dev/null 2>&1
 }
 
+# The archive has no ld.so.cache, so ldconfig.service would hold up sysinit on
+# the first boot; nvfb-early.sh builds the cache on every boot anyway.
+mask_ldconfig() {
+	debugfs -w -R "symlink /etc/systemd/system/ldconfig.service /dev/null" "$1" >/dev/null 2>&1
+}
+
 # debugfs cannot remove a tree, so overwrite file by file; modules.dep then
 # lists only the new modules. Removing and writing in one debugfs session
 # hands the same block to two files.
@@ -238,6 +244,7 @@ main() {
 	cat "$_noble"/switchroot/install/l4t.0* | dd of="$_root" bs=1M conv=sparse status=none
 	e2fsck -fp "$_root" >/dev/null
 	resize2fs "$_root" "$(($(stat -c %s "$_root") / 1048576 + ROOT_SLACK_MIB))M" >/dev/null 2>&1
+	mask_ldconfig "$_root"
 	((_gpuless == 0)) || use_fbdev "$_root" "$_work"
 	((_kernel == 0)) || install_modules "$_root" "$_work"
 	[[ -z $_user ]] || skip_setup "$_root" "$_work" "$_user"

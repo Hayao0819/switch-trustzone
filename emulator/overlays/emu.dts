@@ -18,4 +18,12 @@
 		target-path = "/hda@70030000";
 		__overlay__ { status = "disabled"; };
 	};
+	fragment@3 {
+		target-path = "/se_elp@70420000";
+		__overlay__ { status = "disabled"; };
+	};
+	fragment@4 {
+		target-path = "/serial@70006300/bluetooth";
+		__overlay__ { status = "disabled"; };
+	};
 };
