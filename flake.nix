@@ -301,6 +301,7 @@
               pkgs.curl
               pkgs.dosfstools
               pkgs.e2fsprogs
+              pkgs.glib.dev # glib-compile-schemas
               pkgs.mtools
               pkgs.p7zip
               pkgs.unzip

@@ -8,7 +8,7 @@ set -eEuo pipefail
 # shellcheck source=build/env.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../build/env.sh"
 
-readonly FAT_START_MIB=1 FAT_SIZE_MIB=512 ROOT_SLACK_MIB=1024 DISTRO=ubuntu-noble INI=L4T-noble.ini
+readonly FAT_START_MIB=1 FAT_SIZE_MIB=512 ROOT_SLACK_MIB=4096 DISTRO=ubuntu-noble INI=L4T-noble.ini
 
 usage() {
 	cat <<-EOF
@@ -24,7 +24,8 @@ usage() {
 		           build/install-sd.sh, and autoboot them from the release hekate;
 		           optee also adds optee.dtbo
 		  -l       replace the kernel and modules with the optee/linux/build.sh build
-		  -g       boot without the GPU: skip nvgpu and run Xorg on fbdev
+		  -g       boot without the GPU: skip nvgpu, run Xorg on fbdev and render
+		           OpenGL with llvmpipe on the CPU
 		  -u NAME  create user NAME with password NAME, log it in, and skip the
 		           first-boot setup
 		  -O NAME  add the DT overlay NAME.dtbo from the build output to the L4T entries
@@ -93,6 +94,8 @@ stage() {
 
 use_fbdev() {
 	local -r _fs=$1 _work=$2
+	local -r _schemas=/usr/share/glib-2.0/schemas
+	local _path
 
 	debugfs -R 'dump /etc/X11/xorg.conf '"$_work/xorg.conf.nvidia" "$_fs" 2>/dev/null
 	cat >"$_work/xorg.conf" <<-EOF
@@ -104,11 +107,40 @@ use_fbdev() {
 		    Identifier  "Tegra0"
 		    Driver      "fbdev"
 		    Option      "fbdev" "/dev/fb0"
+		    Option      "Rotate" "CCW"
 		EndSection
 	EOF
-	printf 'cd /etc/X11\nwrite %s xorg.conf.nvidia\nrm xorg.conf\nwrite %s xorg.conf\n' \
-		"$_work/xorg.conf.nvidia" "$_work/xorg.conf" >"$_work/debugfs.cmd"
-	debugfs -w -f "$_work/debugfs.cmd" "$_fs" >/dev/null 2>&1
+	# Nix's compiler wrapper would add the dev shell's rpath.
+	NIX_LDFLAGS='' "${CROSS_COMPILE}gcc" -O2 -shared -fPIC -nostdlib \
+		-o "$_work/libxinitthreads.so" "$PROJECT_ROOT/emulator/xinitthreads.c"
+	echo /usr/local/lib/libxinitthreads.so >"$_work/ld.so.preload"
+	# Rotating in the driver turns off its RandR, so Xorg keeps the unrotated
+	# size until told otherwise, and the session daemon would switch back to it.
+	printf '[Seat:*]\ndisplay-setup-script=xrandr -s 1280x720\n' >"$_work/50-fbdev.conf"
+	mkdir "$_work/schemas"
+	debugfs -R "rdump $_schemas $_work/schemas" "$_fs" >/dev/null 2>&1
+	printf '[com.canonical.unity.settings-daemon.plugins.xrandr]\nactive=false\n' \
+		>"$_work/schemas/schemas/90_emulator.gschema.override"
+	# The image's schemas use deprecated paths, and every one prints a warning.
+	glib-compile-schemas "$_work/schemas/schemas" 2>/dev/null || die "cannot compile the image's GSettings schemas"
+
+	printf 'rm /etc/X11/xorg.conf\nrm %s/gschemas.compiled\n' "$_schemas" >"$_work/fbdev-rm.cmd"
+	cat >"$_work/fbdev-write.cmd" <<-EOF
+		write $_work/xorg.conf.nvidia /etc/X11/xorg.conf.nvidia
+		write $_work/xorg.conf /etc/X11/xorg.conf
+		write $_work/libxinitthreads.so /usr/local/lib/libxinitthreads.so
+		write $_work/ld.so.preload /etc/ld.so.preload
+		write $_work/50-fbdev.conf /etc/lightdm/lightdm.conf.d/50-fbdev.conf
+		write $_work/schemas/schemas/90_emulator.gschema.override $_schemas/90_emulator.gschema.override
+		write $_work/schemas/schemas/gschemas.compiled $_schemas/gschemas.compiled
+	EOF
+	for _path in /etc/X11/xorg.conf.nvidia /etc/X11/xorg.conf /usr/local/lib/libxinitthreads.so \
+		/etc/ld.so.preload /etc/lightdm/lightdm.conf.d/50-fbdev.conf \
+		$_schemas/90_emulator.gschema.override $_schemas/gschemas.compiled; do
+		printf 'sif %s mode 0100644\nsif %s uid 0\nsif %s gid 0\n' "$_path" "$_path" "$_path" >>"$_work/fbdev-write.cmd"
+	done
+	debugfs -w -f "$_work/fbdev-rm.cmd" "$_fs" >/dev/null 2>&1
+	debugfs -w -f "$_work/fbdev-write.cmd" "$_fs" >/dev/null 2>&1
 }
 
 
