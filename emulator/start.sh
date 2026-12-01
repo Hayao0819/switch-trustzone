@@ -10,7 +10,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../build/env.sh"
 
 usage() {
 	cat <<-EOF
-		Usage: ${0##*/} [-t OS] [-s] [-c] [-G] [-r] [-m PORT]
+		Usage: ${0##*/} [-t OS] [-s] [-c] [-G] [-H] [-r] [-m PORT]
 		Build QEMU, BL31 with the trusted OS, this repository's hekate, the SD card
 		image and, for OP-TEE, the L4T kernel with its driver, skipping what
 		exists. Then boot switchroot Ubuntu through hekate in a QEMU window.
@@ -23,10 +23,23 @@ usage() {
 		           over SMC, without hekate or Linux
 		  -c       no window; the serial console stays on the terminal
 		  -G       boot with the GPU (nvgpu) instead of Xorg on fbdev
+		  -H       stop at the hekate menu instead of booting Ubuntu; without it,
+		           hold Page Down (volume down) during the 3 s boot logo for the menu
 		  -r       rebuild the firmware and the SD card image
 		  -m PORT  open the QEMU monitor on 127.0.0.1:PORT
 		  -h       show this help
 	EOF
+}
+
+# hekate-8m reads its menu from hekate_ipl-tz.ini on the FAT partition at 1 MiB.
+set_autoboot() {
+	local -r _sd=$1 _autoboot=$2 _ini=::/bootloader/hekate_ipl-tz.ini
+	local _line _config=''
+	while IFS= read -r _line; do
+		[[ $_line != autoboot=* ]] || _line=autoboot=$_autoboot
+		_config+=$_line$'\n'
+	done < <(MTOOLS_SKIP_CHECK=1 mtype -i "$_sd@@1M" "$_ini")
+	printf '%s' "$_config" | MTOOLS_SKIP_CHECK=1 mcopy -o -i "$_sd@@1M" - "$_ini"
 }
 
 # Runs a step unless every listed output exists; -r forces it.
@@ -66,15 +79,16 @@ main() {
 		command -v nix >/dev/null || die "run this inside nix develop, or install Nix"
 		exec nix develop "$PROJECT_ROOT" --command "${BASH_SOURCE[0]}" "$@"
 	fi
-	local _opt _stub=0 _display=gtk _gpu=0 _monitor='' _out _qemu _sd
+	local _opt _stub=0 _display=gtk _gpu=0 _monitor='' _menu=0 _out _qemu _sd
 	local -a _mksd_args=() _run_args=()
 	REBUILD=0
-	while getopts ':t:scGrm:h' _opt; do
+	while getopts ':t:scGHrm:h' _opt; do
 		case $_opt in
 		t) TRUSTED_OS=$OPTARG ;;
 		s) _stub=1 ;;
 		c) _display=none ;;
 		G) _gpu=1 ;;
+		H) _menu=1 ;;
 		r) REBUILD=1 ;;
 		m) _monitor=$OPTARG ;;
 		h)
@@ -110,6 +124,7 @@ main() {
 		_mksd_args+=(-g)
 	fi
 	build_unless "$_sd" -- "$PROJECT_ROOT/emulator/mksd.sh" -t "$TRUSTED_OS" -b "$_out" "${_mksd_args[@]}" -o "$_sd"
+	set_autoboot "$_sd" $((!_menu))
 
 	exec "$PROJECT_ROOT/emulator/run.sh" -d "$_sd" -q "$_qemu" -o "$_out" -D "$_display" "${_run_args[@]}"
 }

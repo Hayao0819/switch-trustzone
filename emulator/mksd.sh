@@ -71,7 +71,7 @@ stage() {
 		"$_stage/bootloader/ini/$INI" "$_gpuless" "$_overlays"
 
 	if [[ -z $_os ]]; then
-		printf '[config]\nautoboot=1\nautoboot_list=1\nbootwait=0\nverification=1\nautohosoff=0\nautonogc=1\n' \
+		printf '[config]\nautoboot=1\nautoboot_list=1\nbootwait=3\nverification=1\nautohosoff=0\nautonogc=1\n' \
 			>"$_stage/bootloader/hekate_ipl.ini"
 		add_overlays "$_stage/switchroot/$DISTRO" "$_work" "${_extra_dtbos[@]}"
 		((_kernel == 0)) || cp "$OUTPUT_DIR/uImage" "$_stage/switchroot/$DISTRO/uImage"
@@ -82,7 +82,6 @@ stage() {
 		-o "$OUTPUT_DIR" -s "$_stage" >/dev/null
 	_entry=$_stage/bootloader/ini-tz/L4T-$DISTRO-$_os.ini
 	write_entry "$(head -n 1 "$_entry")" "$(tail -n +2 "$_entry")" "$_entry" "$_gpuless" "$_overlays"
-	sed -i 's/^bootwait=.*/bootwait=0/' "$_stage/bootloader/hekate_ipl-tz.ini"
 	add_overlays "$_stage/switchroot/$DISTRO-$_os" "$_work" "${_extra_dtbos[@]}"
 	((_kernel == 0)) || cp "$OUTPUT_DIR/uImage" "$_stage/switchroot/$DISTRO-$_os/uImage"
 	printf '[config]\nautoboot=1\nautoboot_list=0\nbootwait=0\nverification=1\nautohosoff=0\nautonogc=1\n\n[hekate-8m]\npayload=bootloader/payloads/hekate-8m.bin\n' \
