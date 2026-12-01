@@ -106,7 +106,8 @@ main() {
 	*) usage_error "unknown display: $_display" ;;
 	esac
 	[[ -z $_monitor || $_monitor =~ ^[0-9]+$ ]] || usage_error "-m needs a port number: $_monitor"
-	QEMU_UI=(-display "$_display")
+	# The panel is mounted portrait in a landscape case.
+	QEMU_UI=(-display "$_display" -global "driver=tegra.dc,property=rotate,value=90")
 	if [[ -n $_monitor ]]; then
 		QEMU_UI+=(-monitor "tcp:127.0.0.1:$_monitor,server,nowait")
 	else
