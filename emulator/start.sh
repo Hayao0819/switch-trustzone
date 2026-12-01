@@ -10,7 +10,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../build/env.sh"
 
 usage() {
 	cat <<-EOF
-		Usage: ${0##*/} [-t OS] [-s] [-c] [-G] [-H] [-r] [-m PORT]
+		Usage: ${0##*/} [-t OS] [-s] [-c] [-G] [-H] [-u NAME | -w] [-r] [-m PORT]
 		Build QEMU, BL31 with the trusted OS, this repository's hekate, the SD card
 		image and, for OP-TEE, the L4T kernel with its driver, skipping what
 		exists. Then boot switchroot Ubuntu through hekate in a QEMU window.
@@ -25,6 +25,9 @@ usage() {
 		  -G       boot with the GPU (nvgpu) instead of Xorg on fbdev
 		  -H       stop at the hekate menu instead of booting Ubuntu; without it,
 		           hold Page Down (volume down) during the 3 s boot logo for the menu
+		  -u NAME  user to create and log in on a new image (default: switch,
+		           password the same)
+		  -w       keep the first-boot setup on a new image instead of creating a user
 		  -r       rebuild the firmware and the SD card image
 		  -m PORT  open the QEMU monitor on 127.0.0.1:PORT
 		  -h       show this help
@@ -79,16 +82,18 @@ main() {
 		command -v nix >/dev/null || die "run this inside nix develop, or install Nix"
 		exec nix develop "$PROJECT_ROOT" --command "${BASH_SOURCE[0]}" "$@"
 	fi
-	local _opt _stub=0 _display=gtk _gpu=0 _monitor='' _menu=0 _out _qemu _sd
+	local _opt _stub=0 _display=gtk _gpu=0 _monitor='' _menu=0 _user=switch _out _qemu _sd
 	local -a _mksd_args=() _run_args=()
 	REBUILD=0
-	while getopts ':t:scGHrm:h' _opt; do
+	while getopts ':t:scGHu:wrm:h' _opt; do
 		case $_opt in
 		t) TRUSTED_OS=$OPTARG ;;
 		s) _stub=1 ;;
 		c) _display=none ;;
 		G) _gpu=1 ;;
 		H) _menu=1 ;;
+		u) _user=$OPTARG ;;
+		w) _user='' ;;
 		r) REBUILD=1 ;;
 		m) _monitor=$OPTARG ;;
 		h)
@@ -118,6 +123,7 @@ main() {
 		build_unless "$_out/uImage" "$_out/linux-modules.tar.gz" -- "$PROJECT_ROOT/optee/linux/build.sh" -o "$_out"
 		_mksd_args+=(-l)
 	fi
+	[[ -z $_user ]] || _mksd_args+=(-u "$_user")
 	_sd=$_out/sd-gpu.img
 	if ((_gpu == 0)); then
 		_sd=$_out/sd.img

@@ -12,7 +12,8 @@ readonly FAT_START_MIB=1 FAT_SIZE_MIB=512 ROOT_SLACK_MIB=1024 DISTRO=ubuntu-nobl
 
 usage() {
 	cat <<-EOF
-		Usage: ${0##*/} [-k DIR] [-n DIR] [-t OS] [-l] [-g] [-O NAME] [-b DIR] [-o FILE]
+		Usage: ${0##*/} [-k DIR] [-n DIR] [-t OS] [-l] [-g] [-u NAME] [-O NAME] [-b DIR]
+		                [-o FILE]
 		Make an MBR image with a FAT32 boot partition holding hekate and the
 		switchroot boot files, and the switchroot root file system after it.
 
@@ -24,6 +25,8 @@ usage() {
 		           optee also adds optee.dtbo
 		  -l       replace the kernel and modules with the optee/linux/build.sh build
 		  -g       boot without the GPU: skip nvgpu and run Xorg on fbdev
+		  -u NAME  create user NAME with password NAME, log it in, and skip the
+		           first-boot setup
 		  -O NAME  add the DT overlay NAME.dtbo from the build output to the L4T entries
 		  -b DIR   build output holding bl31-OS.bin, hekate.bin, the kernel and
 		           the overlays (default: $OUTPUT_DIR)
@@ -108,6 +111,52 @@ use_fbdev() {
 	debugfs -w -f "$_work/debugfs.cmd" "$_fs" >/dev/null 2>&1
 }
 
+
+# nv-oem-config waits for a person to finish the setup wizard, so boot to the
+# desktop instead and create the user on the first boot.
+skip_setup() {
+	local -r _fs=$1 _work=$2 _user=$3
+	local -r _units=/etc/systemd/system
+
+	cat >"$_work/emu-firstboot" <<-EOF
+		#!/bin/sh
+		set -e
+		id -u $_user >/dev/null 2>&1 || useradd -m -s /bin/bash -G adm,sudo,audio,video,input,plugdev,render -c $_user $_user
+		echo $_user:$_user | chpasswd
+		touch /var/lib/emu-firstboot
+	EOF
+	cat >"$_work/emu-firstboot.service" <<-EOF
+		[Unit]
+		Description=Create the emulator user
+		ConditionPathExists=!/var/lib/emu-firstboot
+		Before=display-manager.service
+
+		[Service]
+		Type=oneshot
+		ExecStart=/usr/local/sbin/emu-firstboot
+
+		[Install]
+		WantedBy=multi-user.target
+	EOF
+	printf '[Seat:*]\nautologin-user=%s\n' "$_user" >"$_work/60-emulator.conf"
+	printf 'rm %s/default.target\n' "$_units" >"$_work/setup-rm.cmd"
+	cat >"$_work/setup-write.cmd" <<-EOF
+		write $_work/emu-firstboot /usr/local/sbin/emu-firstboot
+		sif /usr/local/sbin/emu-firstboot mode 0100755
+		write $_work/emu-firstboot.service $_units/emu-firstboot.service
+		sif $_units/emu-firstboot.service mode 0100644
+		symlink $_units/multi-user.target.wants/emu-firstboot.service $_units/emu-firstboot.service
+		symlink $_units/default.target /usr/lib/systemd/system/graphical.target
+		write $_work/60-emulator.conf /etc/lightdm/lightdm.conf.d/60-emulator.conf
+		sif /etc/lightdm/lightdm.conf.d/60-emulator.conf mode 0100644
+	EOF
+	for _path in /usr/local/sbin/emu-firstboot $_units/emu-firstboot.service /etc/lightdm/lightdm.conf.d/60-emulator.conf; do
+		printf 'sif %s uid 0\nsif %s gid 0\n' "$_path" "$_path" >>"$_work/setup-write.cmd"
+	done
+	debugfs -w -f "$_work/setup-rm.cmd" "$_fs" >/dev/null 2>&1
+	debugfs -w -f "$_work/setup-write.cmd" "$_fs" >/dev/null 2>&1
+}
+
 # debugfs cannot remove a tree, so overwrite file by file; modules.dep then
 # lists only the new modules. Removing and writing in one debugfs session
 # hands the same block to two files.
@@ -130,15 +179,16 @@ install_modules() {
 }
 
 main() {
-	local _opt _hekate=$HEKATE_RELEASE_DIR _noble=$NOBLE_RELEASE_DIR _os='' _kernel=0 _gpuless=0 _image='' _work _root _root_start
+	local _opt _hekate=$HEKATE_RELEASE_DIR _noble=$NOBLE_RELEASE_DIR _os='' _kernel=0 _gpuless=0 _image='' _user='' _work _root _root_start
 	local -a _overlays=() _dtbos=()
-	while getopts ':k:n:t:lgO:b:o:h' _opt; do
+	while getopts ':k:n:t:lgu:O:b:o:h' _opt; do
 		case $_opt in
 		k) _hekate=$(absolute_path "$OPTARG") ;;
 		n) _noble=$(absolute_path "$OPTARG") ;;
 		t) _os=$OPTARG ;;
 		l) _kernel=1 ;;
 		g) _gpuless=1 ;;
+		u) _user=$OPTARG ;;
 		O) _overlays+=("$OPTARG") ;;
 		b) OUTPUT_DIR=$(absolute_path "$OPTARG") ;;
 		o) _image=$(absolute_path "$OPTARG") ;;
@@ -153,6 +203,7 @@ main() {
 	shift $((OPTIND - 1))
 	(($# == 0)) || usage_error "unexpected argument: $1"
 	[[ -z $_os ]] || check_trusted_os "$_os"
+	[[ -z $_user || $_user =~ ^[a-z][a-z0-9_-]*$ ]] || usage_error "bad user name: $_user"
 	[[ $_os != optee ]] || _overlays=(optee "${_overlays[@]}")
 	for _opt in "${_overlays[@]}"; do
 		_dtbos+=("$OUTPUT_DIR/$_opt.dtbo")
@@ -189,6 +240,7 @@ main() {
 	resize2fs "$_root" "$(($(stat -c %s "$_root") / 1048576 + ROOT_SLACK_MIB))M" >/dev/null 2>&1
 	((_gpuless == 0)) || use_fbdev "$_root" "$_work"
 	((_kernel == 0)) || install_modules "$_root" "$_work"
+	[[ -z $_user ]] || skip_setup "$_root" "$_work" "$_user"
 	e2fsck -fn "$_root" >/dev/null 2>&1 || die "the root file system has errors after editing"
 
 	_root_start=$(((FAT_START_MIB + FAT_SIZE_MIB) * 1024 * 1024))
